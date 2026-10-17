@@ -1,6 +1,47 @@
 import os
-from typing import List
+from pathlib import Path
+from typing import List, Union
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BASE_DIR.parent
+
+
+def resolve_model_path(path_input: Union[str, Path, None] = None) -> Path:
+    """
+    Reliably resolves model weights path relative to project structure,
+    supporting execution from repo root, backend folder, or custom paths.
+    """
+    if path_input is None:
+        return (PROJECT_ROOT / "ml" / "saved_models" / "mobilenetv2_damage_severity.keras").resolve()
+
+    p = Path(path_input)
+    if p.is_absolute():
+        return p.resolve()
+
+    # Direct relative check
+    if p.is_file():
+        return p.resolve()
+
+    # Candidate 1: relative to PROJECT_ROOT
+    candidate = (PROJECT_ROOT / p).resolve()
+    if candidate.is_file():
+        return candidate
+
+    # Candidate 2: relative to BASE_DIR (backend/)
+    candidate = (BASE_DIR / p).resolve()
+    if candidate.is_file():
+        return candidate
+
+    # Candidate 3: if path contained ml/saved_models or ../ml/saved_models
+    norm = str(p).replace("\\", "/")
+    if "saved_models" in norm:
+        sub = norm.split("saved_models")[-1].lstrip("/")
+        candidate = (PROJECT_ROOT / "ml" / "saved_models" / sub).resolve()
+        if candidate.is_file():
+            return candidate
+
+    return (PROJECT_ROOT / p).resolve()
 
 
 class Settings(BaseSettings):
@@ -23,7 +64,7 @@ class Settings(BaseSettings):
     REPORT_DIR: str = "./storage/reports"
     
     IMAGE_TARGET_SIZE: int = 224
-    MODEL_WEIGHTS_PATH: str = "../ml/saved_models/mobilenetv2_damage_severity.keras"
+    MODEL_WEIGHTS_PATH: str = str(resolve_model_path())
     SEVERITY_CLASSES: str = "undamaged,minor,moderate,severe"
     
     VIDEO_SAMPLE_INTERVAL_SEC: float = 1.0

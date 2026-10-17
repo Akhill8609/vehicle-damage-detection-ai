@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.health import router as health_router
+from app.api.inference import router as inference_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -22,6 +23,7 @@ app.add_middleware(
 
 # Mount API Routers
 app.include_router(health_router, prefix=settings.API_V1_PREFIX)
+app.include_router(inference_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")
@@ -29,6 +31,7 @@ def root():
     return {
         "message": f"Welcome to {settings.PROJECT_NAME} API",
         "health_check": f"{settings.API_V1_PREFIX}/health",
+        "predict_endpoint": f"{settings.API_V1_PREFIX}/predict",
         "documentation": "/docs"
     }
 

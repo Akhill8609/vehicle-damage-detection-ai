@@ -3,22 +3,30 @@ Vehicle Damage Severity Inference Service.
 
 Implements:
   - Strict input image validation (integrity, dimensions, color channels).
-  - Consistent MobileNetV2 preprocessing (224x224 RGB, [-1, 1] range).
-  - Genuine Keras model loading from weights path.
-  - 4-class softmax probability distribution.
-  - Explicit 'ModelNotReadyError' reporting when model weights are not present
-    (never presenting mocked predictions as real AI).
+  - Consistent MobileNetV2 preprocessing (224x224 RGB).
+    Note: The genuine saved model artifact includes an internal Rescaling layer
+    ([0, 255] -> [-1, 1]); therefore, pixel values in [0.0, 255.0] are fed directly
+    to prevent double-normalization.
+  - Genuine Keras model loading from verified artifact path.
+  - 4-class softmax probability distribution:
+      0 = undamaged
+      1 = minor
+      2 = moderate
+      3 = severe
+  - Measured inference execution duration (ms).
+  - Probability validation (finite, non-negative, sum approx 1.0).
+  - Explicit 'ModelNotReadyError' reporting when model weights are not loaded.
 """
 
 import io
-import os
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from app.config import settings
+from app.config import resolve_model_path, settings
 
 
 class ModelNotReadyError(RuntimeError):
@@ -32,12 +40,13 @@ class ImageValidationError(ValueError):
 
 
 class VehicleDamageModelService:
-    def __init__(self, weights_path: Optional[str] = None):
-        self.weights_path = Path(weights_path or settings.MODEL_WEIGHTS_PATH)
+    def __init__(self, weights_path: Optional[Union[str, Path]] = None):
+        self.weights_path: Path = resolve_model_path(weights_path or settings.MODEL_WEIGHTS_PATH)
         self.classes: List[str] = settings.severity_classes_list
         self.target_size: Tuple[int, int] = (settings.IMAGE_TARGET_SIZE, settings.IMAGE_TARGET_SIZE)
         self._model: Optional[Any] = None
         self._tf: Optional[Any] = None
+        self._has_rescaling: bool = False
         self._initialization_error: Optional[str] = None
 
         self._attempt_load_model()
@@ -45,7 +54,7 @@ class VehicleDamageModelService:
     def _attempt_load_model(self) -> None:
         """
         Attempts to load the trained Keras model if the artifact exists.
-        Avoids failing application startup if weights are pending training.
+        Avoids failing application startup if weights are pending training or missing.
         """
         if not self.weights_path.is_file():
             self._initialization_error = (
@@ -53,12 +62,23 @@ class VehicleDamageModelService:
                 f"Execute the Google Colab training pipeline at 'ml/colab_training_notebook.ipynb' "
                 f"and place 'mobilenetv2_damage_severity.keras' in 'ml/saved_models/'."
             )
+            self._model = None
             return
 
         try:
             import tensorflow as tf
             self._tf = tf
             loaded = tf.keras.models.load_model(str(self.weights_path))
+
+            # Verify model input shape matches expected target size (224, 224, 3)
+            input_shape = getattr(loaded, "input_shape", None)
+            if input_shape and input_shape[-3:] != (self.target_size[0], self.target_size[1], 3):
+                self._initialization_error = (
+                    f"Model input shape mismatch: expected (*, {self.target_size[0]}, {self.target_size[1]}, 3), "
+                    f"but model at '{self.weights_path}' has input shape {input_shape}."
+                )
+                self._model = None
+                return
 
             # Verify model has exactly 4 output logits / probabilities
             expected_classes = len(self.classes)
@@ -71,12 +91,23 @@ class VehicleDamageModelService:
                 self._model = None
                 return
 
+            # Detect if model architecture contains internal Rescaling layer
+            self._has_rescaling = False
+            for layer in loaded.layers:
+                cname = layer.__class__.__name__.lower()
+                lname = getattr(layer, "name", "").lower()
+                if "rescaling" in cname or "rescaling" in lname:
+                    self._has_rescaling = True
+                    break
+
             self._model = loaded
             self._initialization_error = None
         except ImportError:
             self._initialization_error = "TensorFlow is not installed in the runtime environment."
+            self._model = None
         except Exception as e:
             self._initialization_error = f"Failed to load model from '{self.weights_path}': {str(e)}"
+            self._model = None
 
     @property
     def is_ready(self) -> bool:
@@ -87,12 +118,13 @@ class VehicleDamageModelService:
         """Provides status details regarding model readiness and runtime framework."""
         return {
             "is_ready": self.is_ready,
-            "status": "ready" if self.is_ready else "weights_pending_training",
+            "status": "ready" if self.is_ready else "unavailable",
             "weights_path": str(self.weights_path),
             "weights_present": self.weights_path.is_file(),
             "target_architecture": f"MobileNetV2 (Transfer Learning, {self.target_size[0]}x{self.target_size[1]})",
             "supported_classes": self.classes,
-            "detail": self._initialization_error if not self.is_ready else "Model loaded successfully."
+            "has_internal_rescaling": self._has_rescaling,
+            "detail": "Model loaded successfully." if self.is_ready else self._initialization_error
         }
 
     def validate_image_input(self, image_data: Union[bytes, io.BytesIO, Image.Image]) -> Image.Image:
@@ -104,8 +136,14 @@ class VehicleDamageModelService:
             pil_img = image_data
         elif isinstance(image_data, (bytes, io.BytesIO)):
             stream = io.BytesIO(image_data) if isinstance(image_data, bytes) else image_data
-            if stream.getbuffer().nbytes == 0:
+            byte_len = stream.getbuffer().nbytes
+            if byte_len == 0:
                 raise ImageValidationError("Input image stream is empty (0 bytes).")
+
+            max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+            if byte_len > max_bytes:
+                raise ImageValidationError(f"Image payload exceeds maximum allowed size ({settings.MAX_UPLOAD_SIZE_MB} MB).")
+
             try:
                 pil_img = Image.open(stream)
                 # Verify structural integrity
@@ -130,11 +168,13 @@ class VehicleDamageModelService:
     def preprocess_image(self, image_input: Union[bytes, io.BytesIO, Image.Image]) -> np.ndarray:
         """
         Applies exact MobileNetV2 preprocessing:
-          1. Converts to RGB (handles RGBA, grayscale, CMYK).
+          1. Converts to RGB (handles RGBA, grayscale, CMYK, Palette).
           2. Resizes via bilinear interpolation to (224, 224).
-          3. Converts to float32 array.
-          4. Scales pixels to [-1.0, 1.0] via standard formula: (x / 127.5) - 1.0.
-          5. Adds batch dimension: (1, 224, 224, 3).
+          3. Converts to float32 numpy array.
+          4. If the loaded model contains an internal Rescaling layer, pixel values
+             remain in [0.0, 255.0] to prevent double-normalization.
+             If no internal Rescaling layer exists, pixels are normalized to [-1.0, 1.0].
+          5. Expands batch dimension -> (1, 224, 224, 3).
         """
         pil_img = self.validate_image_input(image_input)
 
@@ -148,8 +188,11 @@ class VehicleDamageModelService:
         # Convert to float32 numpy array
         img_array = np.asarray(pil_img, dtype=np.float32)
 
-        # Scale [0.0, 255.0] -> [-1.0, 1.0] (Identical to tf.keras.applications.mobilenet_v2.preprocess_input)
-        img_array = (img_array / 127.5) - 1.0
+        # Apply [-1.0, 1.0] scaling only if a loaded model explicitly lacks an internal Rescaling layer.
+        # For the genuine trained MobileNetV2 artifact, internal rescaling is present,
+        # so float32 pixels in [0.0, 255.0] are passed directly to prevent double-normalization.
+        if self._model is not None and not self._has_rescaling:
+            img_array = (img_array / 127.5) - 1.0
 
         # Expand batch dimension -> (1, 224, 224, 3)
         return np.expand_dims(img_array, axis=0)
@@ -157,15 +200,17 @@ class VehicleDamageModelService:
     def predict(self, image_input: Union[bytes, io.BytesIO, Image.Image]) -> Dict[str, Any]:
         """
         Executes genuine deep learning inference on the validated preprocessed image.
-        Raises ModelNotReadyError if model weights have not been trained yet.
+        Raises ModelNotReadyError if model weights have not been trained or loaded.
         """
         if not self.is_ready:
             raise ModelNotReadyError(
                 self._initialization_error or "Model weights are not currently available."
             )
 
+        start_time = time.perf_counter()
         tensor = self.preprocess_image(image_input)
         raw_predictions = self._model.predict(tensor, verbose=0)[0]
+        inference_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
 
         if len(raw_predictions) != len(self.classes):
             raise RuntimeError(
@@ -173,22 +218,34 @@ class VehicleDamageModelService:
                 f"but {len(self.classes)} classes are configured."
             )
 
-        # Extract probabilities with canonical clean class names
+        # Validate probabilities: finite, non-negative, and sum approximately to 1.0
+        if not np.all(np.isfinite(raw_predictions)) or np.any(raw_predictions < 0.0):
+            raise RuntimeError("Model returned non-finite or negative probabilities.")
+
+        prob_sum = float(np.sum(raw_predictions))
+        if not (0.95 <= prob_sum <= 1.05):
+            raise RuntimeError(f"Model probabilities do not sum approximately to 1.0 (sum={prob_sum:.4f}).")
+
+        # Extract probabilities preserving order: 0=undamaged, 1=minor, 2=moderate, 3=severe
+        clean_classes = [
+            c.split("_", 1)[-1] if c.startswith(("00_", "01_", "02_", "03_")) else c
+            for c in self.classes
+        ]
         probabilities: Dict[str, float] = {}
-        for idx, cls_name in enumerate(self.classes):
-            clean_name = cls_name.split("_", 1)[-1] if cls_name.startswith(("00_", "01_", "02_", "03_")) else cls_name
-            probabilities[clean_name] = float(raw_predictions[idx])
+        for idx, name in enumerate(clean_classes):
+            probabilities[name] = float(raw_predictions[idx])
 
         top_class_idx = int(np.argmax(raw_predictions))
-        raw_top_name = self.classes[top_class_idx]
-        predicted_class = raw_top_name.split("_", 1)[-1] if raw_top_name.startswith(("00_", "01_", "02_", "03_")) else raw_top_name
+        predicted_class = clean_classes[top_class_idx]
         confidence = float(raw_predictions[top_class_idx])
 
         return {
             "predicted_class": predicted_class,
             "confidence": round(confidence, 4),
             "class_probabilities": {k: round(v, 4) for k, v in probabilities.items()},
-            "target_architecture": "MobileNetV2 (224x224 RGB)",
+            "raw_probabilities": probabilities,
+            "inference_time_ms": inference_time_ms,
+            "target_architecture": f"MobileNetV2 ({self.target_size[0]}x{self.target_size[1]} RGB)",
             "is_trained_inference": True
         }
 
