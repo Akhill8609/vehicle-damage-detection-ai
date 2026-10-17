@@ -109,7 +109,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
             <span className="text-[11px] font-semibold uppercase text-slate-400">Model Confidence</span>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-navy-950 font-mono">
-                {Math.round(assessment.confidence * 100)}%
+                {(assessment.confidence * 100).toFixed(1)}%
               </span>
               <span className="text-xs text-slate-500">softmax max</span>
             </div>
@@ -122,12 +122,12 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
             <span className="text-[11px] font-semibold uppercase text-slate-400">Inference Latency</span>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-navy-950 font-mono">
-                {Math.round(assessment.inference_time_ms)}
+                {assessment.inference_time_ms.toFixed(1)}
               </span>
               <span className="text-xs text-slate-500">ms execution</span>
             </div>
             <p className="text-[11px] text-slate-500 pt-1">
-              MobileNetV2 ($224 \times 224$ float32 input)
+              MobileNetV2 (224×224 RGB float32 input)
             </p>
           </div>
         </div>
@@ -176,7 +176,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
           <div className="space-y-4 pt-1">
             {classes.map((cls, idx) => {
               const prob = probs[cls] || 0;
-              const pct = Math.round(prob * 100);
+              const pct = prob * 100;
               const isTop = assessment.predicted_class === cls;
 
               return (
@@ -194,14 +194,14 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
                       )}
                     </div>
                     <span className="font-mono font-bold text-navy-950">
-                      {(prob * 100).toFixed(2)}%
+                      {pct.toFixed(2)}%
                     </span>
                   </div>
 
                   <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${getBarColor(cls, isTop)}`}
-                      style={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
+                      style={{ width: `${Math.max(prob > 0 ? 1.5 : 0, Math.min(100, pct))}%` }}
                     />
                   </div>
                 </div>

@@ -75,6 +75,7 @@ def test_assessments_upload_image_with_real_vehicle_image():
     assert response.status_code == 200
     data = response.json()
     assert "assessment_id" in data
+    assert data["success"] is True
     assert data["media_type"] == "image"
     assert data["vehicle_category"] == "suv"
     assert data["overall_severity"] in ["undamaged", "minor", "moderate", "severe"]

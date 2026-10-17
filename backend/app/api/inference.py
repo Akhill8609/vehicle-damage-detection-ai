@@ -85,6 +85,7 @@ async def upload_image_assessment(
     prediction = _run_prediction(content, filename=file.filename)
 
     return {
+        "success": True,
         "assessment_id": str(uuid.uuid4()),
         "media_type": "image",
         "filename": file.filename,

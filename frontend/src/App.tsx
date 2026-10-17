@@ -15,6 +15,7 @@ import { AnalysisResultsView } from './components/AnalysisResultsView';
 import { CostComparisonView } from './components/CostComparisonView';
 import { HistoryView } from './components/HistoryView';
 import { SystemStatusModal } from './components/SystemStatusModal';
+import { Sparkles, Camera } from 'lucide-react';
 
 // Sample demonstration inspections seeded from verified project dataset
 const INITIAL_RECORDS: InspectionRecord[] = [
@@ -215,13 +216,35 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'analysis-results' && currentAssessment && (
-          <AnalysisResultsView
-            assessment={currentAssessment}
-            vehicleInfo={currentVehicleInfo}
-            onViewCostComparison={() => setActiveTab('cost-comparison')}
-            onNewInspection={() => setActiveTab('new-inspection')}
-          />
+        {activeTab === 'analysis-results' && (
+          currentAssessment ? (
+            <AnalysisResultsView
+              assessment={currentAssessment}
+              vehicleInfo={currentVehicleInfo}
+              onViewCostComparison={() => setActiveTab('cost-comparison')}
+              onNewInspection={() => setActiveTab('new-inspection')}
+            />
+          ) : (
+            <div className="max-w-xl mx-auto surface-card rounded-2xl p-8 border-slate-200 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-electric-50 text-electric-600 flex items-center justify-center mx-auto">
+                <Camera className="w-7 h-7" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-navy-950">No Active Inspection Loaded</h3>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+                  Upload an authentic vehicle photograph in New Inspection to evaluate damage severity with our trained MobileNetV2 model.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('new-inspection')}
+                className="px-5 py-2.5 rounded-xl bg-electric-600 hover:bg-electric-700 text-white text-xs font-semibold shadow-xs inline-flex items-center gap-2"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Initiate New Inspection</span>
+              </button>
+            </div>
+          )
         )}
 
         {activeTab === 'cost-comparison' && (
