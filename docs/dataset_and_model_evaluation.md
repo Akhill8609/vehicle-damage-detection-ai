@@ -13,12 +13,21 @@ To strictly comply with academic and engineering guidelines (*"Never fabricate d
 
 ### Verified 4-Class Canonical Assembly:
 Our automated pipeline (`ml/data_prep.py` and `ml/colab_training_notebook.ipynb`) maps:
-1. `data1a/training/01-whole` & `data1a/validation/01-whole` -> **`00_undamaged`**
-2. `data3a/training/01-minor` & `data3a/validation/01-minor` -> **`01_minor`**
-3. `data3a/training/02-moderate` & `data3a/validation/02-moderate` -> **`02_moderate`**
-4. `data3a/training/03-severe` & `data3a/validation/03-severe` -> **`03_severe`**
+1. `data1a/training/01-whole` & `data1a/validation/01-whole` $\rightarrow$ **`00_undamaged`** (from `anujms/car-damage-detection`)
+2. `01-minor` $\rightarrow$ **`01_minor`** (from `prajwalbhamere/car-damage-severity-dataset`)
+3. `02-moderate` $\rightarrow$ **`02_moderate`** (from `prajwalbhamere/car-damage-severity-dataset`)
+4. `03-severe` $\rightarrow$ **`03_severe`** (from `prajwalbhamere/car-damage-severity-dataset`)
 
-All files pass PIL structural verification, truncated/corrupt files are rejected, and splits are strictly deterministic (70% Train, 15% Validation, 15% Held-Out Test, Seed 42).
+### Data Integrity & Leakage Prevention:
+1. **SHA-256 Deduplication:** Prior to partitioning, all candidate images are hashed. Identical byte streams across folders or splits are discarded, guaranteeing that no identical image appears in both train and validation/test sets.
+2. **Deterministic Stratified Splits:** Random seed 42 partitions deduplicated images into 70% Train, 15% Validation, and 15% Held-Out Test.
+3. **Class Ordering Lock:** Using zero-padded folder names (`00_undamaged`, `01_minor`, `02_moderate`, `03_severe`) ensures standard alphabetical sorting in Keras `image_dataset_from_directory` and PyTorch `ImageFolder` matches the exact integer index:
+   - Index 0: `undamaged`
+   - Index 1: `minor`
+   - Index 2: `moderate`
+   - Index 3: `severe`
+4. **Documentation of Unverifiable Metadata:**
+   The raw images in both Kaggle repositories originate from early insurance claim research (e.g. Georgia Tech / Eugenec). While the visual ground-truth severity and undamaged distinctions are authentic, the original vehicle VIN numbers, specific manufacturer make/model registrations, and individual insurance adjuster employee IDs are anonymous and cannot be verified from the open repository archives.
 
 ---
 

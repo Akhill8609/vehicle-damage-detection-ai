@@ -2,16 +2,17 @@
 Data Preparation and Validation Pipeline for Vehicle Damage Severity Classification.
 
 Prepares a scientifically defensible 4-class dataset:
-  - Class 0: Undamaged
-  - Class 1: Minor
-  - Class 2: Moderate
-  - Class 3: Severe
+  - Class 0: 00_undamaged (Stage 1 Whole Car ground truth)
+  - Class 1: 01_minor     (Stage 3 Minor Severity)
+  - Class 2: 02_moderate  (Stage 3 Moderate Severity)
+  - Class 3: 03_severe    (Stage 3 Severe Severity)
 
 Enforces:
-  1. Corrupt and truncated image detection.
-  2. Prevention of data leakage via deterministic stratified splits (train/val/test).
-  3. Strict class mapping without fabricating labels.
-  4. Machine-readable manifest export (manifest.json).
+  1. Corrupt and truncated image detection (PIL verify & load).
+  2. SHA-256 deduplication to prevent data leakage between train/val/test sets.
+  3. Numbered directory prefixes (00_undamaged .. 03_severe) to lock deterministic Keras class ordering.
+  4. Missing-class preflight verification (fails fast if any of the 4 classes has 0 images).
+  5. Machine-readable manifest export (manifest.json).
 """
 
 import argparse
@@ -31,23 +32,34 @@ from PIL import Image
 TARGET_CLASSES = ["undamaged", "minor", "moderate", "severe"]
 CLASS_TO_IDX = {cls_name: idx for idx, cls_name in enumerate(TARGET_CLASSES)}
 
+# Zero-padded folder prefixes ensuring strict alphabetical sort order in TensorFlow/PyTorch
+PREFIXED_CLASS_DIRS = {
+    "undamaged": "00_undamaged",
+    "minor": "01_minor",
+    "moderate": "02_moderate",
+    "severe": "03_severe",
+}
+
 # Directory name aliases mapped strictly to canonical classes
-# Sources: anujms/car-damage-detection (data1a/01-whole, data3a/01-minor, 02-moderate, 03-severe)
 SOURCE_DIR_MAPPING = {
-    # Undamaged aliases (Stage 1 Whole cars)
+    # Undamaged aliases (Stage 1 Whole cars from anujms/car-damage-detection)
     "01-whole": "undamaged",
     "00-whole": "undamaged",
     "whole": "undamaged",
     "undamaged": "undamaged",
-    # Minor damage aliases
+    "00_undamaged": "undamaged",
+    # Minor damage aliases (from prajwalbhamere/car-damage-severity-dataset or data3a)
     "01-minor": "minor",
     "minor": "minor",
+    "01_minor": "minor",
     # Moderate damage aliases
     "02-moderate": "moderate",
     "moderate": "moderate",
+    "02_moderate": "moderate",
     # Severe damage aliases
     "03-severe": "severe",
     "severe": "severe",
+    "03_severe": "severe",
 }
 
 VALID_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -91,7 +103,6 @@ def validate_image(file_path: Path, min_dimension: int = 32) -> Tuple[bool, Opti
             if width < min_dimension or height < min_dimension:
                 return False, f"Dimensions ({width}x{height}) below minimum {min_dimension}px", (width, height)
 
-            # Ensure image can be converted to RGB without errors
             if img.mode not in ("RGB", "L", "RGBA"):
                 return False, f"Unsupported color mode: {img.mode}", (width, height)
 
@@ -104,8 +115,8 @@ def validate_image(file_path: Path, min_dimension: int = 32) -> Tuple[bool, Opti
 def discover_source_images(source_root: Path) -> Tuple[Dict[str, List[Path]], List[Dict[str, Any]]]:
     """
     Recursively scans the source directory for images and maps them to canonical target classes.
-    Rejects images belonging to unmapped folders (e.g. data1a/00-damage or data2a location folders)
-    to prevent noisy or ambiguous label contamination.
+    Rejects images belonging to unmapped folders (e.g. data1a/00-damage or location folders)
+    to prevent unranked or ambiguous label contamination.
     """
     class_images: Dict[str, List[Path]] = {cls: [] for cls in TARGET_CLASSES}
     rejected_files: List[Dict[str, Any]] = []
@@ -113,7 +124,6 @@ def discover_source_images(source_root: Path) -> Tuple[Dict[str, List[Path]], Li
     for root, _, files in os.walk(source_root):
         folder_name = os.path.basename(root).lower()
         if folder_name not in SOURCE_DIR_MAPPING:
-            # Check parent folder if nested (e.g. data3a/training/01-minor)
             parent_name = os.path.basename(os.path.dirname(root)).lower()
             if parent_name in SOURCE_DIR_MAPPING:
                 folder_name = parent_name
@@ -132,7 +142,6 @@ def discover_source_images(source_root: Path) -> Tuple[Dict[str, List[Path]], Li
                 })
                 continue
 
-            # Validate image file integrity
             is_valid, reason, _ = validate_image(file_path)
             if is_valid:
                 class_images[canonical_class].append(file_path)
@@ -156,13 +165,46 @@ def prepare_dataset(
 ) -> Dict[str, Any]:
     """
     Organizes source images into deterministic, stratified train/val/test splits.
-    Generates a full machine-readable manifest (manifest.json).
+    Guarantees:
+      - All 4 classes are populated.
+      - Exact-duplicate images (identical SHA-256) are eliminated before splitting to prevent leakage.
+      - Numbered folder names lock class ordering.
+      - Full manifest.json records every image's hash, dimensions, and split.
     """
     total_ratio = train_ratio + val_ratio + test_ratio
     if abs(total_ratio - 1.0) > 1e-4:
         raise ValueError(f"Split ratios must sum to 1.0, got {total_ratio}")
 
     source_images, rejected_files = discover_source_images(source_dir)
+
+    # Preflight Check: verify all 4 classes are present
+    missing_classes = [cls for cls in TARGET_CLASSES if len(source_images[cls]) == 0]
+    if missing_classes:
+        found_counts = {cls: len(source_images[cls]) for cls in TARGET_CLASSES}
+        raise RuntimeError(
+            f"Dataset preflight failed: Missing images for class(es): {missing_classes}.\n"
+            f"Observed counts: {found_counts}.\n"
+            "Ensure you have downloaded BOTH 'anujms/car-damage-detection' (for undamaged) "
+            "AND 'prajwalbhamere/car-damage-severity-dataset' (for minor, moderate, severe)."
+        )
+
+    # Leakage Prevention: Deduplicate by SHA-256 across each class and dataset
+    seen_hashes: Dict[str, Path] = {}
+    deduplicated_images: Dict[str, List[Path]] = {cls: [] for cls in TARGET_CLASSES}
+    duplicate_count = 0
+
+    for cls in TARGET_CLASSES:
+        for img_path in sorted(source_images[cls], key=lambda p: p.name):
+            file_hash = compute_file_sha256(img_path)
+            if file_hash in seen_hashes:
+                rejected_files.append({
+                    "path": str(img_path),
+                    "reason": f"Duplicate image content (matches {seen_hashes[file_hash].name}, SHA-256: {file_hash[:10]})"
+                })
+                duplicate_count += 1
+            else:
+                seen_hashes[file_hash] = img_path
+                deduplicated_images[cls].append(img_path)
 
     rng = random.Random(seed)
     manifest_records: List[Dict[str, Any]] = []
@@ -172,14 +214,14 @@ def prepare_dataset(
         "test": {cls: 0 for cls in TARGET_CLASSES},
     }
 
-    # Create destination directories
+    # Create destination directories with zero-padded prefixes: 00_undamaged, 01_minor, 02_moderate, 03_severe
     for split in ["train", "val", "test"]:
         for cls in TARGET_CLASSES:
-            (output_dir / split / cls).mkdir(parents=True, exist_ok=True)
+            dir_name = PREFIXED_CLASS_DIRS[cls]
+            (output_dir / split / dir_name).mkdir(parents=True, exist_ok=True)
 
     for cls in TARGET_CLASSES:
-        images = sorted(source_images[cls], key=lambda p: p.name)
-        # Deterministic shuffle with fixed seed
+        images = deduplicated_images[cls]
         rng.shuffle(images)
 
         n_total = len(images)
@@ -192,12 +234,14 @@ def prepare_dataset(
             "test": images[n_train + n_val:],
         }
 
+        dir_name = PREFIXED_CLASS_DIRS[cls]
+
         for split_name, split_imgs in splits.items():
             for img_path in split_imgs:
                 _, _, dimensions = validate_image(img_path)
                 file_hash = compute_file_sha256(img_path)
                 dest_filename = f"{cls}_{file_hash[:10]}_{img_path.name}"
-                dest_path = output_dir / split_name / cls / dest_filename
+                dest_path = output_dir / split_name / dir_name / dest_filename
 
                 if copy_files:
                     shutil.copy2(img_path, dest_path)
@@ -208,6 +252,7 @@ def prepare_dataset(
                     "original_path": str(img_path),
                     "split_path": str(dest_path.relative_to(output_dir)),
                     "class": cls,
+                    "folder_name": dir_name,
                     "class_idx": CLASS_TO_IDX[cls],
                     "split": split_name,
                     "sha256": file_hash,
@@ -220,6 +265,7 @@ def prepare_dataset(
         "random_seed": seed,
         "classes": TARGET_CLASSES,
         "class_to_idx": CLASS_TO_IDX,
+        "folder_names": PREFIXED_CLASS_DIRS,
         "split_ratios": {
             "train": train_ratio,
             "val": val_ratio,
@@ -228,6 +274,7 @@ def prepare_dataset(
         "summary": {
             "total_valid_images": len(manifest_records),
             "total_rejected_files": len(rejected_files),
+            "duplicates_removed": duplicate_count,
             "counts_by_split": {
                 split: sum(split_counts[split].values()) for split in split_counts
             },
@@ -246,21 +293,18 @@ def prepare_dataset(
 
 def generate_verification_sample_dataset(output_dir: Path, count_per_class: int = 6) -> Path:
     """
-    Generates a synthetic mock dataset mimicking the authentic Kaggle directory structure
-    (data1a/01-whole, data3a/01-minor, data3a/02-moderate, data3a/03-severe) plus 1 corrupt file.
+    Generates a synthetic mock dataset mimicking the authentic Kaggle directory structures
+    (data1a/01-whole for undamaged, data3a/01-minor, 02-moderate, 03-severe) plus 1 duplicate and 2 corrupt files.
     Used for local pipeline verification and automated unit testing.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
 
     folder_structure = {
-        "data1a/training/01-whole": "undamaged",
-        "data1a/validation/01-whole": "undamaged",
-        "data3a/training/01-minor": "minor",
-        "data3a/validation/01-minor": "minor",
-        "data3a/training/02-moderate": "moderate",
-        "data3a/validation/02-moderate": "moderate",
-        "data3a/training/03-severe": "severe",
-        "data3a/validation/03-severe": "severe",
+        "stage1_whole/data1a/training/01-whole": "undamaged",
+        "stage1_whole/data1a/validation/01-whole": "undamaged",
+        "severity/01-minor": "minor",
+        "severity/02-moderate": "moderate",
+        "severity/03-severe": "severe",
     }
 
     colors = {
@@ -273,15 +317,23 @@ def generate_verification_sample_dataset(output_dir: Path, count_per_class: int 
     for subpath, cls in folder_structure.items():
         folder = output_dir / subpath
         folder.mkdir(parents=True, exist_ok=True)
+        subpath_hash = sum(ord(c) for c in subpath)
         for i in range(count_per_class):
             img = Image.new("RGB", (224, 224), color=colors[cls])
+            # Stamp unique pixel so every sample is distinct
+            img.putpixel((i * 10, i * 10), (i * 20 % 255, subpath_hash % 255, 200))
             img_path = folder / f"sample_{cls}_{i}.jpg"
             img.save(img_path, format="JPEG")
 
+    # Add 1 deliberate duplicate file to test SHA-256 deduplication
+    dup_src = output_dir / "severity/01-minor/sample_minor_0.jpg"
+    dup_dst = output_dir / "severity/01-minor/duplicate_copy.jpg"
+    shutil.copyfile(dup_src, dup_dst)
+
     # Add a deliberately corrupt zero-byte file to verify corruption filtering
-    corrupt_folder = output_dir / "data3a/training/01-minor"
+    corrupt_folder = output_dir / "severity/01-minor"
     with open(corrupt_folder / "corrupt_zero_byte.jpg", "w") as f:
-        pass  # 0 bytes
+        pass
 
     # Add a truncated invalid file
     with open(corrupt_folder / "corrupt_garbage.jpg", "wb") as f:
@@ -328,8 +380,10 @@ def main():
 
     print("\n--- Dataset Preparation Summary ---")
     print(f"Total Valid Images: {manifest['summary']['total_valid_images']}")
+    print(f"Duplicates Removed: {manifest['summary']['duplicates_removed']}")
     print(f"Total Rejected/Corrupted: {manifest['summary']['total_rejected_files']}")
     print(f"Split Breakdown: {manifest['summary']['counts_by_split']}")
+    print(f"Folder Mapping: {manifest['folder_names']}")
     print(f"Manifest written to: {out_path / 'manifest.json'}")
 
 

@@ -58,7 +58,20 @@ class VehicleDamageModelService:
         try:
             import tensorflow as tf
             self._tf = tf
-            self._model = tf.keras.models.load_model(str(self.weights_path))
+            loaded = tf.keras.models.load_model(str(self.weights_path))
+
+            # Verify model has exactly 4 output logits / probabilities
+            expected_classes = len(self.classes)
+            actual_outputs = loaded.output_shape[-1]
+            if actual_outputs != expected_classes:
+                self._initialization_error = (
+                    f"Model architecture mismatch: expected {expected_classes} output classes, "
+                    f"but model at '{self.weights_path}' has {actual_outputs} outputs."
+                )
+                self._model = None
+                return
+
+            self._model = loaded
             self._initialization_error = None
         except ImportError:
             self._initialization_error = "TensorFlow is not installed in the runtime environment."
@@ -154,13 +167,21 @@ class VehicleDamageModelService:
         tensor = self.preprocess_image(image_input)
         raw_predictions = self._model.predict(tensor, verbose=0)[0]
 
-        # Extract probabilities
+        if len(raw_predictions) != len(self.classes):
+            raise RuntimeError(
+                f"Model output dimension mismatch: model returned {len(raw_predictions)} outputs, "
+                f"but {len(self.classes)} classes are configured."
+            )
+
+        # Extract probabilities with canonical clean class names
         probabilities: Dict[str, float] = {}
         for idx, cls_name in enumerate(self.classes):
-            probabilities[cls_name] = float(raw_predictions[idx])
+            clean_name = cls_name.split("_", 1)[-1] if cls_name.startswith(("00_", "01_", "02_", "03_")) else cls_name
+            probabilities[clean_name] = float(raw_predictions[idx])
 
         top_class_idx = int(np.argmax(raw_predictions))
-        predicted_class = self.classes[top_class_idx]
+        raw_top_name = self.classes[top_class_idx]
+        predicted_class = raw_top_name.split("_", 1)[-1] if raw_top_name.startswith(("00_", "01_", "02_", "03_")) else raw_top_name
         confidence = float(raw_predictions[top_class_idx])
 
         return {

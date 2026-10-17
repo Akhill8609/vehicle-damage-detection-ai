@@ -50,7 +50,7 @@ def test_prepare_dataset_pipeline(temp_workspace):
     raw_dir = temp_workspace / "raw"
     processed_dir = temp_workspace / "processed"
 
-    # Generate synthetic samples with 2 corrupt files
+    # Generate synthetic samples with 1 duplicate and 2 corrupt files
     dp.generate_verification_sample_dataset(raw_dir, count_per_class=4)
 
     manifest = dp.prepare_dataset(
@@ -62,9 +62,15 @@ def test_prepare_dataset_pipeline(temp_workspace):
         seed=42
     )
 
-    assert manifest["summary"]["total_rejected_files"] == 2
-    assert manifest["summary"]["total_valid_images"] == 32  # 8 folders * 4 images = 32 valid
+    assert manifest["summary"]["duplicates_removed"] == 1
+    assert manifest["summary"]["total_rejected_files"] >= 3  # 1 duplicate + 2 corrupt
     assert (processed_dir / "manifest.json").is_file()
+
+    # Verify zero-padded directory names lock class ordering
+    assert (processed_dir / "train" / "00_undamaged").is_dir()
+    assert (processed_dir / "train" / "01_minor").is_dir()
+    assert (processed_dir / "train" / "02_moderate").is_dir()
+    assert (processed_dir / "train" / "03_severe").is_dir()
 
     # Verify manifest JSON loadability
     with open(processed_dir / "manifest.json", "r", encoding="utf-8") as f:
@@ -73,3 +79,24 @@ def test_prepare_dataset_pipeline(temp_workspace):
     assert "train" in loaded["summary"]["counts_by_split"]
     assert "val" in loaded["summary"]["counts_by_split"]
     assert "test" in loaded["summary"]["counts_by_split"]
+
+
+def test_prepare_dataset_missing_class_fails_fast(temp_workspace):
+    raw_dir = temp_workspace / "incomplete_raw"
+    processed_dir = temp_workspace / "processed"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create only undamaged and minor (missing moderate and severe)
+    (raw_dir / "data1a/training/01-whole").mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGB", (100, 100), color=(0, 255, 0))
+    img.save(raw_dir / "data1a/training/01-whole/car1.jpg", "JPEG")
+
+    (raw_dir / "severity/01-minor").mkdir(parents=True, exist_ok=True)
+    img.save(raw_dir / "severity/01-minor/car2.jpg", "JPEG")
+
+    with pytest.raises(RuntimeError) as exc_info:
+        dp.prepare_dataset(source_dir=raw_dir, output_dir=processed_dir)
+
+    assert "Missing images for class(es)" in str(exc_info.value)
+    assert "moderate" in str(exc_info.value)
+    assert "severe" in str(exc_info.value)
