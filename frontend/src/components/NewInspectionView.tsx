@@ -161,7 +161,12 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
       setErrorState(null);
 
       // Genuine multipart request to POST /api/v1/assessments/upload-image
-      const result = await uploadAssessmentImage(file, vehicleCategory);
+      const result = await uploadAssessmentImage(
+        file,
+        vehicleCategory,
+        vehicleId.trim() || 'VEH-UNKNOWN',
+        vehicleMakeModel.trim() || 'Vehicle (Standard)'
+      );
 
       // Verify that result contains predicted class before proceeding
       if (!result || !result.predicted_class) {

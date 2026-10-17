@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SeverityClass,
   VehicleCategory,
-  ComparativeCostEstimate
+  ComparativeCostEstimate,
 } from '../types';
-import { calculateCostEstimate, VEHICLE_MULTIPLIERS } from '../api';
+import { calculateCostEstimate, calculateCostEstimateApi, VEHICLE_MULTIPLIERS } from '../api';
 import {
   Clock,
   TrendingDown,
   Building2,
   Store,
   ArrowRight,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface CostComparisonViewProps {
@@ -26,8 +27,21 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
 }) => {
   const [severity, setSeverity] = useState<SeverityClass>(initialSeverity);
   const [category, setCategory] = useState<VehicleCategory>(initialCategory);
+  const [estimate, setEstimate] = useState<ComparativeCostEstimate>(() =>
+    calculateCostEstimate(initialSeverity, initialCategory)
+  );
 
-  const estimate: ComparativeCostEstimate = calculateCostEstimate(severity, category);
+  useEffect(() => {
+    let isMounted = true;
+    calculateCostEstimateApi(severity, category).then((res) => {
+      if (isMounted) {
+        setEstimate(res);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [severity, category]);
 
   const severityOptions: { id: SeverityClass; label: string }[] = [
     { id: 'undamaged', label: 'Undamaged' },
@@ -115,8 +129,11 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
                 Potential Savings with Verified Multibrand Workshop
               </h4>
               <p className="text-xs text-emerald-800">
-                Save approximately <strong className="font-extrabold text-emerald-900">₹{estimate.savings_amount.toLocaleString('en-IN')}</strong> ({estimate.savings_percentage}%)
-                compared to dealership list prices for identical repair scope.
+                Save approximately{' '}
+                <strong className="font-extrabold text-emerald-900">
+                  ₹{estimate.savings_amount.toLocaleString('en-IN')}
+                </strong>{' '}
+                ({estimate.savings_percentage}%) compared to dealership list prices for identical repair scope.
               </p>
             </div>
           </div>
@@ -154,7 +171,9 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
               </div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 pt-1">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Estimated Turnaround: <strong>{estimate.authorized.turnaround_days} working days</strong></span>
+                <span>
+                  Estimated Turnaround: <strong>{estimate.authorized.turnaround_days} working days</strong>
+                </span>
               </div>
             </div>
 
@@ -214,7 +233,9 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
               </div>
               <div className="flex items-center gap-1.5 text-xs text-emerald-800 pt-1">
                 <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Estimated Turnaround: <strong>{estimate.local.turnaround_days} working days</strong></span>
+                <span>
+                  Estimated Turnaround: <strong>{estimate.local.turnaround_days} working days</strong>
+                </span>
               </div>
             </div>
 
@@ -247,6 +268,18 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Disclaimers & Methodology Card */}
+      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 space-y-2">
+        <div className="flex items-center gap-2 text-slate-700 font-semibold">
+          <ShieldCheck className="w-4 h-4 text-electric-600" />
+          <span>Pricing Basis & Estimation Assumptions</span>
+        </div>
+        <p className="text-[11px] leading-relaxed">
+          {estimate.estimate_disclaimer ||
+            'All repair cost figures are algorithmic baseline estimates derived from configurable industry assumptions for comparative academic evaluation. They do not constitute binding commercial quotations, formal insurance claim adjustments, or physical component defect verifications.'}
+        </p>
       </div>
     </div>
   );

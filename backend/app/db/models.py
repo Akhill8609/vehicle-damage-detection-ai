@@ -1,0 +1,58 @@
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict
+
+from sqlalchemy import Boolean, Column, DateTime, Float, JSON, String
+from app.db.session import Base
+
+
+class AssessmentRecord(Base):
+    __tablename__ = "assessments"
+
+    id = Column(String(36), primary_key=True, index=True, default=lambda: str(uuid.uuid4()))
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+        nullable=False,
+    )
+    vehicle_id = Column(String(64), nullable=False, default="VEH-UNKNOWN", index=True)
+    vehicle_make_model = Column(String(128), nullable=False, default="Vehicle (Standard)")
+    vehicle_category = Column(String(32), nullable=False, default="sedan", index=True)
+    media_type = Column(String(32), nullable=False, default="image")
+    image_filename = Column(String(256), nullable=False)
+    image_path = Column(String(512), nullable=False)
+    predicted_class = Column(String(32), nullable=False, index=True)
+    confidence = Column(Float, nullable=False)
+    class_probabilities = Column(JSON, nullable=False)
+    inference_time_ms = Column(Float, nullable=False)
+    target_architecture = Column(String(128), nullable=False, default="MobileNetV2 (224x224 RGB)")
+    is_trained_inference = Column(Boolean, nullable=False, default=True)
+    estimates = Column(JSON, nullable=False)
+    report_path = Column(String(512), nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "success": True,
+            "assessment_id": self.id,
+            "id": self.id,
+            "media_type": self.media_type,
+            "filename": self.image_filename,
+            "image_filename": self.image_filename,
+            "image_path": self.image_path,
+            "timestamp": self.created_at.isoformat() if self.created_at else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "vehicle_id": self.vehicle_id,
+            "vehicle_identifier": self.vehicle_id,
+            "vehicle_make_model": self.vehicle_make_model,
+            "vehicle_category": self.vehicle_category,
+            "overall_severity": self.predicted_class,
+            "predicted_class": self.predicted_class,
+            "confidence": round(float(self.confidence), 4),
+            "class_probabilities": self.class_probabilities,
+            "inference_time_ms": round(float(self.inference_time_ms), 2),
+            "target_architecture": self.target_architecture,
+            "is_trained_inference": self.is_trained_inference,
+            "estimates": self.estimates,
+            "report_path": self.report_path,
+        }

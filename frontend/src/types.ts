@@ -43,6 +43,12 @@ export interface AssessmentResponse extends InferenceResponse {
   timestamp: string;
   vehicle_category: VehicleCategory;
   overall_severity: SeverityClass;
+  vehicle_id?: string;
+  vehicle_identifier?: string;
+  vehicle_make_model?: string;
+  image_path?: string;
+  report_path?: string;
+  estimates?: ComparativeCostEstimate;
 }
 
 export interface BenchmarkMetrics {
@@ -72,6 +78,9 @@ export interface ComparativeCostEstimate {
   local: CostEstimateItem;
   savings_amount: number;
   savings_percentage: number;
+  pricing_basis?: string;
+  estimate_disclaimer?: string;
+  is_authoritative_calculation?: boolean;
 }
 
 export interface InspectionRecord {

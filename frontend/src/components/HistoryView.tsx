@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { InspectionRecord } from '../types';
 import { SeverityBadge } from './Badge';
+import { downloadReportPdf } from '../api';
 import {
   Search,
   Filter,
@@ -8,52 +9,94 @@ import {
   ArrowRight,
   History,
   PlusCircle,
+  FileText,
+  Loader2,
+  RefreshCw,
+  Database,
 } from 'lucide-react';
 
 interface HistoryViewProps {
   records: InspectionRecord[];
   onSelectRecord: (record: InspectionRecord) => void;
   onNewInspection: () => void;
+  onRefresh?: () => void;
+  loading?: boolean;
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
   records,
   onSelectRecord,
   onNewInspection,
+  onRefresh,
+  loading = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [severityFilter, setSeverityFilter] = useState<string>('all');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const filteredRecords = records.filter((r) => {
     const matchesSearch =
       r.vehicle_identifier.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.vehicle_make_model.toLowerCase().includes(searchTerm.toLowerCase());
+      r.vehicle_make_model.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      r.id.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesSeverity = severityFilter === 'all' || r.predicted_class === severityFilter;
     return matchesSearch && matchesSeverity;
   });
+
+  const handleDownloadPdf = async (id: string, vehicleId: string) => {
+    try {
+      setDownloadingId(id);
+      const safeId = vehicleId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      await downloadReportPdf(id, `Inspection_Report_${safeId}_${id.slice(0, 8)}.pdf`);
+    } catch (err) {
+      console.error('Failed to download PDF:', err);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-200">
       {/* Header */}
       <div className="surface-card rounded-2xl p-6 border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <span className="badge-pill bg-slate-100 text-slate-700 border border-slate-200 mb-1.5">
-            <History className="w-3.5 h-3.5 text-slate-500" />
-            Inspection Registry
-          </span>
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="badge-pill bg-slate-100 text-slate-700 border border-slate-200">
+              <History className="w-3.5 h-3.5 text-slate-500" />
+              Inspection Registry
+            </span>
+            <span className="badge-pill bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <Database className="w-3 h-3 text-emerald-600" />
+              SQLite Persistent
+            </span>
+          </div>
           <h2 className="text-xl font-bold text-navy-950">Vehicle Inspection Audit History</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Complete database of AI severity assessments, confidence distributions, and comparative repair logs.
+            Database of AI severity assessments, confidence distributions, and comparative repair logs.
           </p>
         </div>
 
-        <button
-          onClick={onNewInspection}
-          className="px-4 py-2 rounded-xl bg-electric-600 hover:bg-electric-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 self-start md:self-center"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>New Inspection</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start md:self-center">
+          {onRefresh && (
+            <button
+              onClick={onRefresh}
+              disabled={loading}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              title="Refresh database records"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          )}
+
+          <button
+            onClick={onNewInspection}
+            className="px-4 py-2 rounded-xl bg-electric-600 hover:bg-electric-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>New Inspection</span>
+          </button>
+        </div>
       </div>
 
       {/* Search & Filter Toolbar */}
@@ -64,7 +107,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by registration or make/model..."
+            placeholder="Search by registration, make/model, or UUID..."
             className="w-full text-xs pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-electric-500 focus:ring-1 focus:ring-electric-500 outline-none"
           />
         </div>
@@ -114,7 +157,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <th className="py-3 px-6">Model Confidence</th>
                   <th className="py-3 px-6">Latency</th>
                   <th className="py-3 px-6">Logged At</th>
-                  <th className="py-3 px-6 text-right">Action</th>
+                  <th className="py-3 px-6 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -126,6 +169,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     hour: '2-digit',
                     minute: '2-digit',
                   });
+
+                  const isDownloading = downloadingId === r.id;
 
                   return (
                     <tr
@@ -167,16 +212,36 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       </td>
 
                       <td className="py-3.5 px-6 text-right">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectRecord(r);
-                          }}
-                          className="inline-flex items-center gap-1 text-electric-600 hover:text-electric-800 font-semibold text-xs group-hover:translate-x-0.5 transition-transform"
-                        >
-                          <span>Review</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDownloadPdf(r.id, r.vehicle_identifier);
+                            }}
+                            disabled={isDownloading}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-navy-950 transition-colors disabled:opacity-50"
+                            title="Download PDF Inspection Report"
+                          >
+                            {isDownloading ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-electric-600" />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectRecord(r);
+                            }}
+                            className="inline-flex items-center gap-1 text-electric-600 hover:text-electric-800 font-semibold text-xs group-hover:translate-x-0.5 transition-transform"
+                          >
+                            <span>Review</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

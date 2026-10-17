@@ -1,0 +1,454 @@
+"""
+PDF Inspection Report Generation Service using ReportLab.
+
+Generates comprehensive, professional inspection reports containing:
+  - Header with assessment ID and ISO timestamp
+  - Vehicle details (identifier, make/model, segment)
+  - Embedded inspected damage photograph
+  - MobileNetV2 diagnosis (severity tier, individual confidence, 4-tier probabilities)
+  - Model benchmark distinction (71.84% Accuracy, 66.31% Macro F1 on 419 held-out samples)
+  - Comparative Repair Cost Breakdown (Authorized Dealership vs Verified Local Workshop)
+  - Itemized costs (inspection fee, parts, labor, total outlay, turnaround days)
+  - Official non-binding academic disclaimer
+  - Dynamic page numbering ("Page X of Y")
+"""
+
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.pdfgen import canvas
+from reportlab.platypus import (
+    HRFlowable,
+    Image as RLImage,
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from app.config import PROJECT_ROOT
+
+REPORTS_DIR = (PROJECT_ROOT / "storage" / "reports").resolve()
+os.makedirs(REPORTS_DIR, exist_ok=True)
+
+
+class NumberedCanvas(canvas.Canvas):
+    """Two-pass canvas to dynamically compute and stamp total page count in footers."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._saved_page_states = []
+
+    def showPage(self):
+        self._saved_page_states.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        num_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self.draw_page_decorations(num_pages)
+            super().showPage()
+        super().save()
+
+    def draw_page_decorations(self, page_count: int):
+        self.saveState()
+        self.setFont("Helvetica", 8)
+        self.setFillColor(colors.HexColor("#64748B"))
+
+        # Running header on subsequent pages
+        if self._pageNumber > 1:
+            self.drawString(54, 755, "AutoDamage AI — Vehicle Damage Inspection & Comparative Cost Report")
+            self.setStrokeColor(colors.HexColor("#E2E8F0"))
+            self.setLineWidth(0.5)
+            self.line(54, 748, 612 - 54, 748)
+
+        # Footer divider and text
+        self.setStrokeColor(colors.HexColor("#E2E8F0"))
+        self.setLineWidth(0.5)
+        self.line(54, 45, 612 - 54, 45)
+
+        footer_left = "AutoDamage AI • Intelligent Vehicle Damage Detection & Comparative Cost Estimation"
+        self.drawString(54, 32, footer_left)
+        footer_right = f"Page {self._pageNumber} of {page_count}"
+        self.drawRightString(612 - 54, 32, footer_right)
+
+        self.restoreState()
+
+
+class ReportGenerationService:
+    def __init__(self, reports_dir: Optional[Path] = None):
+        self.reports_dir = reports_dir or REPORTS_DIR
+        os.makedirs(self.reports_dir, exist_ok=True)
+
+    def _resolve_image_path(self, raw_path: Optional[str]) -> Optional[Path]:
+        """Safely locates inspected image file on disk."""
+        if not raw_path:
+            return None
+        p = Path(raw_path)
+        if p.is_absolute() and p.is_file():
+            return p
+        cand1 = (PROJECT_ROOT / p).resolve()
+        if cand1.is_file():
+            return cand1
+        cand2 = (PROJECT_ROOT / "storage" / "uploads" / p.name).resolve()
+        if cand2.is_file():
+            return cand2
+        return None
+
+    def generate_pdf_report(self, record: Any) -> Path:
+        """
+        Builds a complete, professional PDF inspection report for an AssessmentRecord or dict.
+        Returns the absolute Path of the generated PDF.
+        """
+        # Support both SQLAlchemy model and dict
+        data: Dict[str, Any] = record.to_dict() if hasattr(record, "to_dict") else dict(record)
+
+        assessment_id = str(data.get("assessment_id") or data.get("id", "UNKNOWN"))
+        output_path = self.reports_dir / f"assessment_{assessment_id}.pdf"
+
+        doc = SimpleDocTemplate(
+            str(output_path),
+            pagesize=letter,
+            leftMargin=54,
+            rightMargin=54,
+            topMargin=54,
+            bottomMargin=54,
+        )
+
+        styles = getSampleStyleSheet()
+
+        title_style = ParagraphStyle(
+            "DocTitle",
+            parent=styles["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=18,
+            leading=22,
+            textColor=colors.HexColor("#0F172A"),
+        )
+
+        subtitle_style = ParagraphStyle(
+            "DocSubtitle",
+            parent=styles["Normal"],
+            fontName="Helvetica",
+            fontSize=9,
+            leading=13,
+            textColor=colors.HexColor("#475569"),
+        )
+
+        section_heading = ParagraphStyle(
+            "SectionHeading",
+            parent=styles["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=11,
+            leading=15,
+            textColor=colors.HexColor("#1E293B"),
+            spaceBefore=10,
+            spaceAfter=4,
+        )
+
+        body_style = ParagraphStyle(
+            "BodySmall",
+            parent=styles["Normal"],
+            fontName="Helvetica",
+            fontSize=8.5,
+            leading=12,
+            textColor=colors.HexColor("#334155"),
+        )
+
+        disclaimer_style = ParagraphStyle(
+            "DisclaimerStyle",
+            parent=styles["Normal"],
+            fontName="Helvetica-Oblique",
+            fontSize=7.5,
+            leading=10.5,
+            textColor=colors.HexColor("#64748B"),
+        )
+
+        elements = []
+
+        # 1. Header Banner
+        header_table_data = [
+            [
+                Paragraph("<b>AUTODAMAGE AI</b> &nbsp;|&nbsp; IEEE PBL Engineering Evaluation", subtitle_style),
+                Paragraph(f"<b>Assessment ID:</b> {assessment_id[:16]}...", subtitle_style),
+            ],
+            [
+                Paragraph("Vehicle Damage Severity & Comparative Repair Cost Report", title_style),
+                "",
+            ],
+        ]
+        header_table = Table(header_table_data, colWidths=[360, 144])
+        header_table.setStyle(
+            TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                ("SPAN", (0, 1), (1, 1)),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ])
+        )
+        elements.append(header_table)
+        elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#2563EB"), spaceAfter=10))
+
+        # 2. Vehicle Metadata Table
+        ts_str = data.get("timestamp") or data.get("created_at") or datetime.now().isoformat()
+        try:
+            dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+            ts_formatted = dt.strftime("%B %d, %Y at %I:%M %p UTC")
+        except Exception:
+            ts_formatted = str(ts_str)
+
+        metadata_data = [
+            [
+                Paragraph("<b>Registration / Identifier:</b>", body_style),
+                Paragraph(str(data.get("vehicle_id") or data.get("vehicle_identifier") or "N/A"), body_style),
+                Paragraph("<b>Inspection Date:</b>", body_style),
+                Paragraph(ts_formatted, body_style),
+            ],
+            [
+                Paragraph("<b>Make & Model:</b>", body_style),
+                Paragraph(str(data.get("vehicle_make_model") or "Vehicle (Standard)"), body_style),
+                Paragraph("<b>Vehicle Segment:</b>", body_style),
+                Paragraph(str(data.get("vehicle_category", "sedan")).upper(), body_style),
+            ],
+        ]
+        meta_table = Table(metadata_data, colWidths=[120, 132, 110, 142])
+        meta_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(meta_table)
+        elements.append(Spacer(1, 10))
+
+        # 3. Inspected Vehicle Photograph & Deep Learning Diagnosis Side-by-Side
+        elements.append(Paragraph("1. Deep Learning Damage Diagnosis", section_heading))
+
+        severity = str(data.get("predicted_class") or data.get("overall_severity") or "unknown").lower()
+        confidence = float(data.get("confidence") or 0.0)
+        latency = float(data.get("inference_time_ms") or 0.0)
+        probabilities = data.get("class_probabilities") or {}
+
+        # Severity Badge Color Mapping
+        sev_colors = {
+            "undamaged": colors.HexColor("#059669"),
+            "minor": colors.HexColor("#0284C7"),
+            "moderate": colors.HexColor("#D97706"),
+            "severe": colors.HexColor("#DC2626"),
+        }
+        sev_color = sev_colors.get(severity, colors.HexColor("#2563EB"))
+
+        # Left: Image
+        image_flowable = Paragraph("<i>Inspected photo processed directly via memory stream.</i>", body_style)
+        img_path = self._resolve_image_path(data.get("image_path"))
+        if img_path and img_path.is_file():
+            try:
+                # Proportional image fitting
+                image_flowable = RLImage(str(img_path), width=210, height=140)
+            except Exception:
+                pass
+
+        # Right: Diagnosis Metrics Table
+        diag_data = [
+            [Paragraph("<b>Classified Severity:</b>", body_style), Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style)],
+            [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> (softmax max)", body_style)],
+            [Paragraph("<b>Inference Latency:</b>", body_style), Paragraph(f"<b>{latency:.1f} ms</b>", body_style)],
+            [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 (224×224 RGB)", body_style)],
+        ]
+        diag_table = Table(diag_data, colWidths=[120, 160])
+        diag_table.setStyle(
+            TableStyle([
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F8FAFC")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+
+        # Side-by-side Layout
+        side_table_data = [[image_flowable, diag_table]]
+        side_table = Table(side_table_data, colWidths=[220, 284])
+        side_table.setStyle(
+            TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ])
+        )
+        elements.append(side_table)
+        elements.append(Spacer(1, 8))
+
+        # 4. Canonical 4-Tier Probability Distribution Table
+        prob_headers = [
+            Paragraph("<b>Class Index</b>", body_style),
+            Paragraph("<b>Severity Tier</b>", body_style),
+            Paragraph("<b>Model Probability</b>", body_style),
+            Paragraph("<b>Classification Verdict</b>", body_style),
+        ]
+        canonical_classes = [("0", "undamaged"), ("1", "minor"), ("2", "moderate"), ("3", "severe")]
+        prob_rows = [prob_headers]
+
+        for idx_str, cls_name in canonical_classes:
+            val = float(probabilities.get(cls_name, 0.0))
+            is_top = (cls_name == severity)
+            verdict_text = "<b>TOP MATCH</b>" if is_top else "—"
+            row_bg = colors.HexColor("#EFF6FF") if is_top else colors.white
+
+            prob_rows.append([
+                Paragraph(idx_str, body_style),
+                Paragraph(f"<b>{cls_name.capitalize()}</b>", body_style),
+                Paragraph(f"{val * 100:.2f}%", body_style),
+                Paragraph(f"<font color='{sev_color.hexval()}'>{verdict_text}</font>", body_style),
+            ])
+
+        prob_table = Table(prob_rows, colWidths=[65, 140, 140, 159])
+        prob_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(prob_table)
+        elements.append(Spacer(1, 6))
+
+        # Distinct Benchmark Performance Box
+        benchmark_box = [
+            [
+                Paragraph(
+                    "<b>Academic Model Benchmark Distinction:</b> The trained MobileNetV2 damage severity model "
+                    "achieved <b>71.84% Test Accuracy</b> and <b>66.31% Macro F1</b> across <b>419 held-out test samples</b>. "
+                    "This represents aggregate dataset generalization metrics and is distinct from the single-image "
+                    f"prediction confidence ({confidence * 100:.1f}%) calculated above.",
+                    disclaimer_style,
+                )
+            ]
+        ]
+        b_table = Table(benchmark_box, colWidths=[504])
+        b_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ])
+        )
+        elements.append(b_table)
+        elements.append(Spacer(1, 10))
+
+        # 5. Comparative Repair Cost Breakdown
+        elements.append(Paragraph("2. Comparative Repair Cost Matrix (Algorithmic Estimation)", section_heading))
+
+        estimates = data.get("estimates") or {}
+        auth_est = estimates.get("authorized") or {}
+        local_est = estimates.get("local") or {}
+        savings_amt = estimates.get("savings_amount", 0)
+        savings_pct = estimates.get("savings_percentage", 0.0)
+
+        cost_rows = [
+            [
+                Paragraph("<b>Cost Component</b>", body_style),
+                Paragraph("<b>Authorized Service Center</b>", body_style),
+                Paragraph("<b>Verified Local Workshop</b>", body_style),
+            ],
+            [
+                Paragraph("Inspection & Estimate Fee", body_style),
+                Paragraph(f"₹{int(auth_est.get('inspection_fee', 0)):,}", body_style),
+                Paragraph(f"₹{int(local_est.get('inspection_fee', 0)):,}", body_style),
+            ],
+            [
+                Paragraph("Parts Replacement (OEM vs OES)", body_style),
+                Paragraph(f"₹{int(auth_est.get('parts_cost', 0)):,}", body_style),
+                Paragraph(f"₹{int(local_est.get('parts_cost', 0)):,}", body_style),
+            ],
+            [
+                Paragraph("Labor, Dent Beating & Painting", body_style),
+                Paragraph(f"₹{int(auth_est.get('labor_cost', 0)):,}", body_style),
+                Paragraph(f"₹{int(local_est.get('labor_cost', 0)):,}", body_style),
+            ],
+            [
+                Paragraph("<b>Total Estimated Outlay</b>", body_style),
+                Paragraph(f"<b>₹{int(auth_est.get('total_cost', 0)):,}</b>", body_style),
+                Paragraph(f"<b>₹{int(local_est.get('total_cost', 0)):,}</b>", body_style),
+            ],
+            [
+                Paragraph("Estimated Turnaround Duration", body_style),
+                Paragraph(f"{auth_est.get('turnaround_days', 1)} Working Days", body_style),
+                Paragraph(f"{local_est.get('turnaround_days', 1)} Working Days", body_style),
+            ],
+        ]
+
+        cost_table = Table(cost_rows, colWidths=[184, 160, 160])
+        cost_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("BACKGROUND", (0, 4), (-1, 4), colors.HexColor("#F8FAFC")),
+                ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(cost_table)
+        elements.append(Spacer(1, 6))
+
+        # Savings Callout
+        savings_text = (
+            f"<b>Comparative Economics Summary:</b> Utilizing a verified multibrand workshop offers a potential "
+            f"savings of <b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership list rates "
+            f"for equivalent repair parameters."
+        )
+        savings_box = [[Paragraph(savings_text, body_style)]]
+        s_table = Table(savings_box, colWidths=[504])
+        s_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ECFDF5")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#A7F3D0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ])
+        )
+        elements.append(s_table)
+        elements.append(Spacer(1, 10))
+
+        # 6. Official Academic Disclaimer
+        disclaimer_text = (
+            "<b>LEGAL & ACADEMIC DISCLAIMER:</b> This assessment is generated by an experimental computer vision system "
+            "(MobileNetV2 Transfer Learning) and an algorithmic automotive repair matrix developed for academic PBL evaluation. "
+            "All predicted severities, repair scopes, and cost estimates represent configurable baseline models rather than "
+            "binding commercial quotations, physical structural inspections, or statutory insurance loss adjustments. "
+            "Actual repair charges vary based on regional labor rates, specific parts availability, and hands-on structural verification."
+        )
+        elements.append(Paragraph(disclaimer_text, disclaimer_style))
+
+        # Build document using NumberedCanvas
+        doc.build(elements, canvasmaker=NumberedCanvas)
+
+        return output_path
+
+
+# Singleton report service instance
+report_service = ReportGenerationService()

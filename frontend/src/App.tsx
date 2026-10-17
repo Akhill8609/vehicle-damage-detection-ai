@@ -7,7 +7,7 @@ import {
   SeverityClass,
   VehicleCategory,
 } from './types';
-import { fetchBackendHealth } from './api';
+import { fetchBackendHealth, fetchAssessments, fetchAssessmentById } from './api';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
 import { NewInspectionView } from './components/NewInspectionView';
@@ -17,7 +17,7 @@ import { HistoryView } from './components/HistoryView';
 import { SystemStatusModal } from './components/SystemStatusModal';
 import { Sparkles, Camera } from 'lucide-react';
 
-// Sample demonstration inspections seeded from verified project dataset
+// Baseline fallback demonstration inspections
 const INITIAL_RECORDS: InspectionRecord[] = [
   {
     id: 'e4a19b22-8172-4d56-9190-2e9140cfa012',
@@ -81,6 +81,23 @@ const INITIAL_RECORDS: InspectionRecord[] = [
   },
 ];
 
+const convertAssessmentToRecord = (item: AssessmentResponse): InspectionRecord => ({
+  id: item.assessment_id || (item as any).id,
+  timestamp: item.timestamp || (item as any).created_at || new Date().toISOString(),
+  vehicle_identifier: item.vehicle_id || item.vehicle_identifier || 'VEH-UNKNOWN',
+  vehicle_make_model: item.vehicle_make_model || 'Vehicle (Standard)',
+  vehicle_category: item.vehicle_category || 'sedan',
+  predicted_class: item.predicted_class || item.overall_severity,
+  confidence: item.confidence,
+  class_probabilities: item.class_probabilities,
+  inference_time_ms: item.inference_time_ms,
+  estimated_cost_authorized: item.estimates?.authorized?.total_cost,
+  estimated_cost_local: item.estimates?.local?.total_cost,
+  estimated_savings: item.estimates?.savings_amount,
+  image_preview: item.image_path ? `http://127.0.0.1:8000/${item.image_path}` : undefined,
+  status: 'completed',
+});
+
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [health, setHealth] = useState<BackendHealth | null>(null);
@@ -89,6 +106,7 @@ export const App: React.FC = () => {
   const [isSpecsModalOpen, setIsSpecsModalOpen] = useState<boolean>(false);
 
   const [records, setRecords] = useState<InspectionRecord[]>(INITIAL_RECORDS);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
 
   // Active Assessment for results & cost views
   const [currentAssessment, setCurrentAssessment] = useState<AssessmentResponse | null>(null);
@@ -117,8 +135,23 @@ export const App: React.FC = () => {
     }
   };
 
+  const loadHistory = async () => {
+    try {
+      setHistoryLoading(true);
+      const data = await fetchAssessments();
+      if (data && data.length > 0) {
+        setRecords(data.map(convertAssessmentToRecord));
+      }
+    } catch (err) {
+      console.warn('Could not load historical records from SQLite backend:', err);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadHealth();
+    loadHistory();
   }, []);
 
   const handleAssessmentComplete = (
@@ -128,50 +161,53 @@ export const App: React.FC = () => {
     setCurrentAssessment(result);
     setCurrentVehicleInfo(vehicleInfo);
 
-    // Append to inspection records
-    const newRecord: InspectionRecord = {
-      id: result.assessment_id,
-      timestamp: result.timestamp || new Date().toISOString(),
-      vehicle_identifier: vehicleInfo.id,
-      vehicle_make_model: vehicleInfo.makeModel,
-      vehicle_category: vehicleInfo.category,
-      predicted_class: result.predicted_class,
-      confidence: result.confidence,
-      class_probabilities: result.class_probabilities,
-      inference_time_ms: result.inference_time_ms,
-      image_preview: vehicleInfo.previewUrl,
-      status: 'completed',
-    };
+    const newRecord = convertAssessmentToRecord(result);
+    if (vehicleInfo.previewUrl) {
+      newRecord.image_preview = vehicleInfo.previewUrl;
+    }
 
-    setRecords((prev) => [newRecord, ...prev]);
+    setRecords((prev) => [newRecord, ...prev.filter((r) => r.id !== newRecord.id)]);
     setActiveTab('analysis-results');
   };
 
-  const handleSelectRecord = (record: InspectionRecord) => {
-    // Construct AssessmentResponse from record
-    const pseudoAssessment: AssessmentResponse = {
-      success: true,
-      assessment_id: record.id,
-      media_type: 'image',
-      filename: `${record.vehicle_identifier}.jpg`,
-      timestamp: record.timestamp,
-      vehicle_category: record.vehicle_category,
-      overall_severity: record.predicted_class,
-      predicted_class: record.predicted_class,
-      confidence: record.confidence,
-      class_probabilities: record.class_probabilities,
-      inference_time_ms: record.inference_time_ms,
-      target_architecture: 'MobileNetV2 (224x224 RGB)',
-      is_trained_inference: true,
-    };
+  const handleSelectRecord = async (record: InspectionRecord) => {
+    try {
+      const full = await fetchAssessmentById(record.id);
+      setCurrentAssessment(full);
+      setCurrentVehicleInfo({
+        id: full.vehicle_id || record.vehicle_identifier,
+        makeModel: full.vehicle_make_model || record.vehicle_make_model,
+        category: full.vehicle_category || record.vehicle_category,
+        previewUrl: full.image_path
+          ? `http://127.0.0.1:8000/${full.image_path}`
+          : record.image_preview,
+      });
+    } catch {
+      // Fallback to record representation in state
+      const pseudoAssessment: AssessmentResponse = {
+        success: true,
+        assessment_id: record.id,
+        media_type: 'image',
+        filename: `${record.vehicle_identifier}.jpg`,
+        timestamp: record.timestamp,
+        vehicle_category: record.vehicle_category,
+        overall_severity: record.predicted_class,
+        predicted_class: record.predicted_class,
+        confidence: record.confidence,
+        class_probabilities: record.class_probabilities,
+        inference_time_ms: record.inference_time_ms,
+        target_architecture: 'MobileNetV2 (224x224 RGB)',
+        is_trained_inference: true,
+      };
 
-    setCurrentAssessment(pseudoAssessment);
-    setCurrentVehicleInfo({
-      id: record.vehicle_identifier,
-      makeModel: record.vehicle_make_model,
-      category: record.vehicle_category,
-      previewUrl: record.image_preview,
-    });
+      setCurrentAssessment(pseudoAssessment);
+      setCurrentVehicleInfo({
+        id: record.vehicle_identifier,
+        makeModel: record.vehicle_make_model,
+        category: record.vehicle_category,
+        previewUrl: record.image_preview,
+      });
+    }
 
     setActiveTab('analysis-results');
   };
@@ -260,6 +296,8 @@ export const App: React.FC = () => {
             records={records}
             onSelectRecord={handleSelectRecord}
             onNewInspection={() => setActiveTab('new-inspection')}
+            onRefresh={loadHistory}
+            loading={historyLoading}
           />
         )}
 
@@ -292,6 +330,8 @@ export const App: React.FC = () => {
           <div className="flex items-center gap-4 text-[11px] text-slate-400">
             <span>MobileNetV2 (224×224 RGB)</span>
             <span>FastAPI Backend</span>
+            <span>SQLite Database</span>
+            <span>ReportLab PDF Engine</span>
             <span>React + TypeScript</span>
           </div>
         </div>
