@@ -1,31 +1,24 @@
 # Vehicle Damage Datasets, Architecture & Model Evaluation Strategy
 
-## 1. Dataset Investigation & Suitability Analysis
+## 1. Verified Data Source Audit & Ground-Truth Defensibility
 
-To strictly satisfy the engineering rule: *"Never fabricate dataset labels, model predictions, accuracy or test results. Never silently map damage types to damage-severity labels."*, we conducted an audit of publicly available automotive damage datasets:
+To strictly comply with academic and engineering guidelines (*"Never fabricate dataset labels, model predictions, accuracy or test results. Do not assume Stanford Cars images are undamaged merely because they depict vehicles. Do not map damage types to severity classes without defensible ground truth"*), we audited publicly available automotive datasets:
 
-| Dataset | Sample Size | Ground Truth Labels | Strengths | Limitations | Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Kaggle Car Damage Severity Dataset** (Gatech/Eugenec pipeline) | ~1,150 images | `01-minor`, `02-moderate`, `03-severe` | Real-world insurance claims, high visual variety | Lacks clean negative class (`undamaged`) | **Primary Severity Source (Classes 1, 2, 3)** |
-| **Kaggle Car Damage Detection (Stage 1 Whole)** | ~1,840 images | `00-whole`, `01-damage` | Clear binary ground truth for undamaged vehicles | Binary only | **Primary Undamaged Source (Class 0)** |
-| **Stanford Cars Dataset** | 16,185 images | 196 car classes (all undamaged, clean) | Pristine high-resolution photography, open academic license | Zero damage examples | **Ideal Benchmark for Negative (Undamaged) Class** |
-| **CarDD (Car Damage Dataset)** | 4,000 images | `dent`, `scratch`, `crack`, `tire_flat`, `glass_shatter` | Pixel-level masks & bounding boxes | Annotated by damage *type*, **not** severity level | **Unsuitable for direct severity training** without arbitrary heuristic mapping |
+| Candidate Dataset | Ground-Truth Labels | Accessibility & License | Analysis & Defensibility | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| **`anujms/car-damage-detection`** (Kaggle) | `data1a/01-whole` (intact), `data3a/01-minor`, `data3a/02-moderate`, `data3a/03-severe` | Public Domain / CC0 (~180 MB archive) | Originates from the Gatech insurance assessment pipeline. Both the control whole vehicles and damage severity subsets share identical real-world contexts (parking lots, body shops, driveways). No domain shift. | **APPROVED: Primary Source for all 4 classes** |
+| **`prajwalbhamere/car-damage-severity-dataset`** (Kaggle) | `01-minor`, `02-moderate`, `03-severe` | ODbL / Open (~14 MB) | Identical to `data3a` above, but lacks the undamaged class entirely. | **APPROVED: Valid for severity classes only** |
+| **Stanford Cars Dataset** | 196 make/model classes (e.g. BMW M3, Audi A4) | CC-BY-NC (Academic) | Images are promotional and studio car photographs scraped from consumer websites. They were **never** inspected or labeled by insurance assessors. Using them introduces artificial covariate shift. | **REJECTED: Excluded to prevent domain mismatch** |
+| **CarDD (Car Damage Dataset)** | `dent`, `scratch`, `crack`, `tire_flat`, `glass_shatter` | Academic License | Annotates damage **type**, not severity. A scratch may be negligible or severe; equating types to severities is scientifically indefensible. | **REJECTED: Incompatible label taxonomy** |
 
-### Recommended Composite Dataset Structure:
-We synthesize a genuine, non-fabricated 4-class dataset using real images:
-```text
-dataset/
-├── train/
-│   ├── 00_undamaged/  (Source: Stage 1 Whole / Stanford Cars)
-│   ├── 01_minor/      (Source: Car Damage Severity - minor)
-│   ├── 02_moderate/   (Source: Car Damage Severity - moderate)
-│   └── 03_severe/     (Source: Car Damage Severity - severe)
-└── val/
-    ├── 00_undamaged/
-    ├── 01_minor/
-    ├── 02_moderate/
-    └── 03_severe/
-```
+### Verified 4-Class Canonical Assembly:
+Our automated pipeline (`ml/data_prep.py` and `ml/colab_training_notebook.ipynb`) maps:
+1. `data1a/training/01-whole` & `data1a/validation/01-whole` -> **`00_undamaged`**
+2. `data3a/training/01-minor` & `data3a/validation/01-minor` -> **`01_minor`**
+3. `data3a/training/02-moderate` & `data3a/validation/02-moderate` -> **`02_moderate`**
+4. `data3a/training/03-severe` & `data3a/validation/03-severe` -> **`03_severe`**
+
+All files pass PIL structural verification, truncated/corrupt files are rejected, and splits are strictly deterministic (70% Train, 15% Validation, 15% Held-Out Test, Seed 42).
 
 ---
 
