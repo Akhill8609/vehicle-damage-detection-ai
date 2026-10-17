@@ -1,0 +1,27 @@
+# Core Web API
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+python-multipart>=0.0.9
+
+# Database & ORM
+sqlalchemy>=2.0.28
+
+# Computer Vision & Image Processing
+opencv-python-headless>=4.9.0.80
+pillow>=10.2.0
+numpy>=1.26.0,<2.0.0
+
+# Deep Learning Inference (CPU-friendly for local serving)
+# Note: Full training runs on Google Colab GPU; local serving uses exported .keras model
+tensorflow-cpu>=2.16.1; sys_platform == 'win32'
+# fallback if tensorflow-cpu not available: tensorflow>=2.16.1
+
+# PDF Report Generation
+reportlab>=4.1.0
+
+# Testing & Utilities
+pytest>=8.0.0
+httpx>=0.27.0
+python-dotenv>=1.0.1

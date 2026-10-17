@@ -1,0 +1,87 @@
+{
+  "currency": "INR",
+  "vehicle_categories": {
+    "hatchback": {
+      "display_name": "Hatchback (e.g. Swift, i20, Polo)",
+      "multiplier": 1.0
+    },
+    "sedan": {
+      "display_name": "Compact / Mid-size Sedan (e.g. City, Verna, Ciaz)",
+      "multiplier": 1.25
+    },
+    "suv": {
+      "display_name": "Compact / Full SUV (e.g. Creta, Harrier, Fortuner)",
+      "multiplier": 1.55
+    },
+    "luxury": {
+      "display_name": "Premium / Luxury (e.g. Mercedes C-Class, BMW 3-Series)",
+      "multiplier": 2.80
+    }
+  },
+  "severity_baselines": {
+    "undamaged": {
+      "authorized": {
+        "inspection_fee": 1500,
+        "parts_cost": 0,
+        "labor_cost": 0,
+        "turnaround_days": 1,
+        "recommended_action": "No structural or paint repairs required. Vehicle cleared."
+      },
+      "local": {
+        "inspection_fee": 500,
+        "parts_cost": 0,
+        "labor_cost": 0,
+        "turnaround_days": 1,
+        "recommended_action": "Standard vehicle inspection. No repair needed."
+      }
+    },
+    "minor": {
+      "authorized": {
+        "inspection_fee": 2000,
+        "parts_cost": 3500,
+        "labor_cost": 4500,
+        "turnaround_days": 2,
+        "recommended_action": "OEM clear-coat rubbing, buffing, localized bumper refinishing with factory paint code."
+      },
+      "local": {
+        "inspection_fee": 500,
+        "parts_cost": 1200,
+        "labor_cost": 2200,
+        "turnaround_days": 1,
+        "recommended_action": "Spot polish, quick PDR (paintless dent removal) or touch-up blending."
+      }
+    },
+    "moderate": {
+      "authorized": {
+        "inspection_fee": 3000,
+        "parts_cost": 16500,
+        "labor_cost": 11500,
+        "turnaround_days": 5,
+        "recommended_action": "OEM bumper replacement or heavy panel beating, multi-stage baking booth repaint, bracket alignment."
+      },
+      "local": {
+        "inspection_fee": 800,
+        "parts_cost": 8500,
+        "labor_cost": 6500,
+        "turnaround_days": 3,
+        "recommended_action": "Panel repair beating, plastic welding, high-grade 2K paint refinishing."
+      }
+    },
+    "severe": {
+      "authorized": {
+        "inspection_fee": 5000,
+        "parts_cost": 55000,
+        "labor_cost": 28000,
+        "turnaround_days": 14,
+        "recommended_action": "Complete structural chassis alignment, multiple OEM body panels replacement, full booth respray, suspension/radiator check."
+      },
+      "local": {
+        "inspection_fee": 1500,
+        "parts_cost": 32000,
+        "labor_cost": 16000,
+        "turnaround_days": 8,
+        "recommended_action": "Chassis pulling jig, OES panel replacement, welding, comprehensive repainting."
+      }
+    }
+  }
+}
