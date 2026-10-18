@@ -221,11 +221,19 @@ export const calculateCostEstimate = (
     repair_scope: base.local.scope,
   };
 
+  const isRepairRequired = severity !== 'undamaged';
+
   return {
     currency: 'INR',
     vehicle_category: category,
     category_multiplier: mult,
     severity,
+    is_repair_required: isRepairRequired,
+    estimate_type: isRepairRequired ? 'repair_estimate' : 'inspection_only',
+    comparison_label: isRepairRequired ? 'Potential Repair Savings' : 'Inspection Fee Difference',
+    summary_notes: isRepairRequired
+      ? 'Indicative algorithmic repair estimate calibrated to vehicle segment multiplier.'
+      : 'No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0).',
     authorized: authItem,
     local: localItem,
     savings_amount: savingsAmount,

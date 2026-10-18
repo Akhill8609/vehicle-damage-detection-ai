@@ -74,6 +74,10 @@ export interface ComparativeCostEstimate {
   vehicle_category: VehicleCategory;
   category_multiplier: number;
   severity: SeverityClass;
+  is_repair_required?: boolean;
+  estimate_type?: 'inspection_only' | 'repair_estimate';
+  comparison_label?: string;
+  summary_notes?: string;
   authorized: CostEstimateItem;
   local: CostEstimateItem;
   savings_amount: number;

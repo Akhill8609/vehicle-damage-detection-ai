@@ -50,6 +50,8 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
     { id: 'severe', label: 'Severe' },
   ];
 
+  const isUndamaged = severity === 'undamaged';
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-200">
       {/* Header & Configuration Controls */}
@@ -58,13 +60,17 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
           <div>
             <span className="badge-pill bg-emerald-50 text-emerald-800 border border-emerald-200 mb-1.5">
               <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
-              Automotive Repair Economics Engine
+              {isUndamaged
+                ? 'Automotive Inspection & Diagnostic Fees'
+                : 'Automotive Repair Economics Engine'}
             </span>
             <h2 className="text-xl font-bold text-navy-950">
               Authorized Service Center vs. Local Workshop Benchmarking
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Algorithmic repair cost comparison calibrated to OEM parts, labor norms, and multi-brand workshop rates.
+              {isUndamaged
+                ? 'Algorithmic inspection and assessment fee comparison for undamaged vehicles. No physical repairs or replacement parts are required.'
+                : 'Algorithmic repair cost comparison calibrated to OEM parts, labor norms, and multi-brand workshop rates.'}
             </p>
           </div>
 
@@ -117,28 +123,75 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
         </div>
       </div>
 
-      {/* Comparative Savings Callout */}
+      {/* Comparative Savings / Inspection Fee Difference Callout */}
       {estimate.savings_amount > 0 && (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          className={`p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            isUndamaged
+              ? 'bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent border border-sky-500/20'
+              : 'bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20'
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-              <TrendingDown className="w-5 h-5 text-emerald-600" />
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                isUndamaged
+                  ? 'bg-sky-100 text-sky-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {isUndamaged ? (
+                <ShieldCheck className="w-5 h-5 text-sky-600" />
+              ) : (
+                <TrendingDown className="w-5 h-5 text-emerald-600" />
+              )}
             </div>
             <div>
-              <h4 className="text-sm font-bold text-emerald-950">
-                Potential Savings with Verified Multibrand Workshop
+              <h4
+                className={`text-sm font-bold ${
+                  isUndamaged ? 'text-slate-950' : 'text-emerald-950'
+                }`}
+              >
+                {isUndamaged
+                  ? 'Inspection Fee Difference'
+                  : 'Potential Savings with Verified Multibrand Workshop'}
               </h4>
-              <p className="text-xs text-emerald-800">
-                Save approximately{' '}
-                <strong className="font-extrabold text-emerald-900">
-                  ₹{estimate.savings_amount.toLocaleString('en-IN')}
-                </strong>{' '}
-                ({estimate.savings_percentage}%) compared to dealership list prices for identical repair scope.
+              <p
+                className={`text-xs ${
+                  isUndamaged ? 'text-slate-700' : 'text-emerald-800'
+                }`}
+              >
+                {isUndamaged ? (
+                  <>
+                    No repair indicated by AI assessment. Selecting a verified multibrand workshop for diagnostic assessment
+                    offers an inspection fee difference of{' '}
+                    <strong className="font-extrabold text-navy-950">
+                      ₹{estimate.savings_amount.toLocaleString('en-IN')}
+                    </strong>{' '}
+                    ({estimate.savings_percentage}%) compared to authorized dealership assessment rates. Parts and labour costs are ₹0.
+                  </>
+                ) : (
+                  <>
+                    Save approximately{' '}
+                    <strong className="font-extrabold text-emerald-900">
+                      ₹{estimate.savings_amount.toLocaleString('en-IN')}
+                    </strong>{' '}
+                    ({estimate.savings_percentage}%) compared to dealership list prices for identical repair scope.
+                  </>
+                )}
               </p>
             </div>
           </div>
-          <span className="self-start sm:self-auto text-xs font-extrabold px-3 py-1.5 rounded-full bg-emerald-600 text-white font-mono shrink-0">
-            {estimate.savings_percentage}% Cost Reduction
+          <span
+            className={`self-start sm:self-auto text-xs font-extrabold px-3 py-1.5 rounded-full font-mono shrink-0 ${
+              isUndamaged
+                ? 'bg-slate-800 text-white'
+                : 'bg-emerald-600 text-white'
+            }`}
+          >
+            {isUndamaged
+              ? `${estimate.savings_percentage}% Fee Difference`
+              : `${estimate.savings_percentage}% Cost Reduction`}
           </span>
         </div>
       )}
@@ -165,7 +218,9 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
 
             {/* Total Cost Primary Metric */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] text-slate-400 font-semibold uppercase">Total Estimated Outlay</span>
+              <span className="text-[11px] text-slate-400 font-semibold uppercase">
+                {isUndamaged ? 'Total Inspection Outlay' : 'Total Estimated Outlay'}
+              </span>
               <div className="text-3xl font-extrabold text-navy-950 font-mono">
                 ₹{estimate.authorized.total_cost.toLocaleString('en-IN')}
               </div>
@@ -180,7 +235,7 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             {/* Itemized Breakdown Table */}
             <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Inspection & Estimate Fee:</span>
+                <span>Inspection & Assessment Fee:</span>
                 <span className="font-mono font-semibold text-navy-950">
                   ₹{estimate.authorized.inspection_fee.toLocaleString('en-IN')}
                 </span>
@@ -197,11 +252,19 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
                   ₹{estimate.authorized.labor_cost.toLocaleString('en-IN')}
                 </span>
               </div>
+              <div className="flex justify-between py-1.5 border-t border-slate-200 font-bold text-navy-950">
+                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Estimated Outlay:'}</span>
+                <span className="font-mono">
+                  ₹{estimate.authorized.total_cost.toLocaleString('en-IN')}
+                </span>
+              </div>
             </div>
 
             {/* Scope description */}
             <div className="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600">
-              <strong className="block text-navy-900 mb-0.5">Recommended Dealership Scope:</strong>
+              <strong className="block text-navy-900 mb-0.5">
+                {isUndamaged ? 'Recommended Inspection Scope:' : 'Recommended Dealership Scope:'}
+              </strong>
               {estimate.authorized.repair_scope}
             </div>
           </div>
@@ -227,7 +290,9 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
 
             {/* Total Cost Primary Metric */}
             <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-100 space-y-1">
-              <span className="text-[11px] text-emerald-700 font-semibold uppercase">Total Estimated Outlay</span>
+              <span className="text-[11px] text-emerald-700 font-semibold uppercase">
+                {isUndamaged ? 'Total Inspection Outlay' : 'Total Estimated Outlay'}
+              </span>
               <div className="text-3xl font-extrabold text-emerald-950 font-mono">
                 ₹{estimate.local.total_cost.toLocaleString('en-IN')}
               </div>
@@ -242,7 +307,7 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             {/* Itemized Breakdown Table */}
             <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Inspection & Estimate Fee:</span>
+                <span>Inspection & Assessment Fee:</span>
                 <span className="font-mono font-semibold text-navy-950">
                   ₹{estimate.local.inspection_fee.toLocaleString('en-IN')}
                 </span>
@@ -259,11 +324,19 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
                   ₹{estimate.local.labor_cost.toLocaleString('en-IN')}
                 </span>
               </div>
+              <div className="flex justify-between py-1.5 border-t border-emerald-200 font-bold text-emerald-950">
+                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Estimated Outlay:'}</span>
+                <span className="font-mono">
+                  ₹{estimate.local.total_cost.toLocaleString('en-IN')}
+                </span>
+              </div>
             </div>
 
             {/* Scope description */}
             <div className="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600">
-              <strong className="block text-navy-900 mb-0.5">Recommended Workshop Scope:</strong>
+              <strong className="block text-navy-900 mb-0.5">
+                {isUndamaged ? 'Recommended Inspection Scope:' : 'Recommended Workshop Scope:'}
+              </strong>
               {estimate.local.repair_scope}
             </div>
           </div>

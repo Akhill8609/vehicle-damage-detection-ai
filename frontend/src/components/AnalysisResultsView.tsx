@@ -20,6 +20,7 @@ import {
   Store,
   Clock,
   AlertCircle,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface AnalysisResultsViewProps {
@@ -46,6 +47,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
   const classes: SeverityClass[] = ['undamaged', 'minor', 'moderate', 'severe'];
   const probs = assessment.class_probabilities || {};
   const estimates = assessment.estimates;
+  const isUndamaged = assessment.predicted_class === 'undamaged' || estimates?.severity === 'undamaged';
 
   const classDescriptions: Record<SeverityClass, string> = {
     undamaged: 'No structural or body panel deformation detected. Pristine factory finish.',
@@ -145,7 +147,9 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
               className="text-xs text-white bg-electric-600 hover:bg-electric-700 px-4 py-2 rounded-xl font-semibold shadow-xs transition-colors flex items-center gap-1.5"
             >
               <Calculator className="w-4 h-4" />
-              <span>Comparative Repair Estimates</span>
+              <span>
+                {isUndamaged ? 'Comparative Inspection Fees' : 'Comparative Repair Estimates'}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -301,7 +305,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
         </div>
       </div>
 
-      {/* Comparative Repair Estimates Summary Card (if returned by backend) */}
+      {/* Comparative Estimates Summary Card (if returned by backend) */}
       {estimates && (
         <div className="surface-card rounded-2xl p-6 border-slate-200 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -311,16 +315,43 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
                 Backend Authoritative Calculation
               </span>
               <h3 className="text-base font-bold text-navy-950">
-                Comparative Repair Economics Assessment
+                {isUndamaged
+                  ? 'Comparative Inspection & Assessment Fees'
+                  : 'Comparative Repair Economics Assessment'}
               </h3>
             </div>
 
             {estimates.savings_amount > 0 && (
-              <span className="text-xs font-extrabold px-3 py-1.5 rounded-full bg-emerald-600 text-white font-mono self-start sm:self-auto">
-                Save ₹{estimates.savings_amount.toLocaleString('en-IN')} ({estimates.savings_percentage}%)
+              <span
+                className={`text-xs font-extrabold px-3 py-1.5 rounded-full font-mono self-start sm:self-auto ${
+                  isUndamaged
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-emerald-600 text-white'
+                }`}
+              >
+                {isUndamaged
+                  ? `Inspection Fee Difference: ₹${estimates.savings_amount.toLocaleString('en-IN')} (${estimates.savings_percentage}%)`
+                  : `Save ₹${estimates.savings_amount.toLocaleString('en-IN')} (${estimates.savings_percentage}%)`}
               </span>
             )}
           </div>
+
+          {/* Undamaged clarity callout */}
+          {isUndamaged && (
+            <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block font-semibold text-sky-950">
+                  No Vehicle Repair Indicated by AI Assessment
+                </strong>
+                <span className="text-sky-900 leading-relaxed">
+                  The model detected no physical panel or structural damage.
+                  The amounts displayed below represent standard multi-point safety & body inspection assessment fees only.
+                  Repair parts and labour costs are strictly ₹0.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Authorized Center Card */}
@@ -336,14 +367,30 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
                 <Clock className="w-3 h-3 text-slate-400" />
                 <span>Turnaround: {estimates.authorized.turnaround_days} working days</span>
               </div>
-              <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2 space-y-1">
                 <div className="flex justify-between py-0.5">
-                  <span>Parts:</span>
-                  <span className="font-mono">₹{estimates.authorized.parts_cost.toLocaleString('en-IN')}</span>
+                  <span>Inspection Fee:</span>
+                  <span className="font-mono font-semibold text-navy-950">
+                    ₹{estimates.authorized.inspection_fee.toLocaleString('en-IN')}
+                  </span>
                 </div>
                 <div className="flex justify-between py-0.5">
-                  <span>Labor:</span>
-                  <span className="font-mono">₹{estimates.authorized.labor_cost.toLocaleString('en-IN')}</span>
+                  <span>Parts (OEM Replacement):</span>
+                  <span className="font-mono font-semibold text-navy-950">
+                    ₹{estimates.authorized.parts_cost.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between py-0.5">
+                  <span>Labor & Paintwork:</span>
+                  <span className="font-mono font-semibold text-navy-950">
+                    ₹{estimates.authorized.labor_cost.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-t border-slate-200 font-bold text-navy-950 mt-1">
+                  <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Repair Outlay:'}</span>
+                  <span className="font-mono">
+                    ₹{estimates.authorized.total_cost.toLocaleString('en-IN')}
+                  </span>
                 </div>
               </div>
             </div>
@@ -361,14 +408,30 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
                 <Clock className="w-3 h-3 text-emerald-600" />
                 <span>Turnaround: {estimates.local.turnaround_days} working days</span>
               </div>
-              <div className="text-[11px] text-emerald-900 border-t border-emerald-200 pt-2">
+              <div className="text-[11px] text-emerald-900 border-t border-emerald-200 pt-2 space-y-1">
                 <div className="flex justify-between py-0.5">
-                  <span>Parts:</span>
-                  <span className="font-mono">₹{estimates.local.parts_cost.toLocaleString('en-IN')}</span>
+                  <span>Inspection Fee:</span>
+                  <span className="font-mono font-semibold text-emerald-950">
+                    ₹{estimates.local.inspection_fee.toLocaleString('en-IN')}
+                  </span>
                 </div>
                 <div className="flex justify-between py-0.5">
-                  <span>Labor:</span>
-                  <span className="font-mono">₹{estimates.local.labor_cost.toLocaleString('en-IN')}</span>
+                  <span>Parts (OES / Quality):</span>
+                  <span className="font-mono font-semibold text-emerald-950">
+                    ₹{estimates.local.parts_cost.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between py-0.5">
+                  <span>Labor & Refinishing:</span>
+                  <span className="font-mono font-semibold text-emerald-950">
+                    ₹{estimates.local.labor_cost.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-t border-emerald-200 font-bold text-emerald-950 mt-1">
+                  <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Repair Outlay:'}</span>
+                  <span className="font-mono">
+                    ₹{estimates.local.total_cost.toLocaleString('en-IN')}
+                  </span>
                 </div>
               </div>
             </div>
@@ -382,7 +445,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
               onClick={onViewCostComparison}
               className="text-xs text-electric-600 hover:text-electric-800 font-semibold inline-flex items-center gap-1"
             >
-              <span>Explore Full Cost Matrix Breakdown</span>
+              <span>{isUndamaged ? 'Explore Full Assessment Fee Matrix' : 'Explore Full Cost Matrix Breakdown'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

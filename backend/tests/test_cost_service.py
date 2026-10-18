@@ -55,7 +55,7 @@ def test_all_severities_and_categories_arithmetic(severity, category):
 
 
 def test_undamaged_vehicle_zero_repair_cost():
-    """Undamaged vehicles must incur zero parts and labor repair outlay."""
+    """Undamaged vehicles must incur zero parts and labor repair outlay and specify inspection fee difference."""
     for category in ["hatchback", "sedan", "suv", "luxury"]:
         result = cost_service.calculate_repair_cost("undamaged", category)
         assert result["authorized"]["parts_cost"] == 0
@@ -65,6 +65,22 @@ def test_undamaged_vehicle_zero_repair_cost():
         assert result["local"]["parts_cost"] == 0
         assert result["local"]["labor_cost"] == 0
         assert result["local"]["total_cost"] == result["local"]["inspection_fee"]
+
+        # Undamaged wording assertions
+        assert result["is_repair_required"] is False
+        assert result["estimate_type"] == "inspection_only"
+        assert result["comparison_label"] == "Inspection Fee Difference"
+        assert "no vehicle repair indicated" in result["summary_notes"].lower()
+
+
+def test_damaged_vehicles_repair_required_wording():
+    """Damaged vehicles (minor, moderate, severe) must indicate repair requirement and savings."""
+    for sev in ["minor", "moderate", "severe"]:
+        result = cost_service.calculate_repair_cost(sev, "suv")
+        assert result["is_repair_required"] is True
+        assert result["estimate_type"] == "repair_estimate"
+        assert result["comparison_label"] == "Potential Repair Savings"
+        assert "baseline algorithmic repair estimate" in result["summary_notes"].lower()
 
 
 def test_vehicle_category_multipliers_scaling():

@@ -91,3 +91,48 @@ def test_download_report_for_missing_assessment_returns_404():
     res = client.get("/api/v1/assessments/00000000-0000-0000-0000-000000000000/report.pdf")
     assert res.status_code == 404
     assert "not found" in res.json()["detail"].lower()
+
+
+def test_pdf_report_generation_for_undamaged_vehicle():
+    undamaged_record = {
+        "id": "22222222-3333-4444-5555-666666666666",
+        "assessment_id": "22222222-3333-4444-5555-666666666666",
+        "vehicle_id": "MH-12-UV-9999",
+        "vehicle_make_model": "Tata Harrier XZA+",
+        "vehicle_category": "suv",
+        "predicted_class": "undamaged",
+        "confidence": 0.965,
+        "class_probabilities": {
+            "undamaged": 0.965,
+            "minor": 0.021,
+            "moderate": 0.010,
+            "severe": 0.004,
+        },
+        "inference_time_ms": 48.2,
+        "image_path": None,
+        "estimates": {
+            "authorized": {
+                "inspection_fee": 2325,
+                "parts_cost": 0,
+                "labor_cost": 0,
+                "total_cost": 2325,
+                "turnaround_days": 1,
+            },
+            "local": {
+                "inspection_fee": 775,
+                "parts_cost": 0,
+                "labor_cost": 0,
+                "total_cost": 775,
+                "turnaround_days": 1,
+            },
+            "savings_amount": 1550,
+            "savings_percentage": 66.67,
+        },
+    }
+
+    pdf_path = report_service.generate_pdf_report(undamaged_record)
+    assert pdf_path.is_file()
+    assert pdf_path.stat().st_size > 1000
+    with open(pdf_path, "rb") as f:
+        header = f.read(5)
+        assert header == b"%PDF-"

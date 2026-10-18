@@ -185,12 +185,27 @@ class RepairCostService:
             round((savings_amount / auth_total) * 100.0, 2) if auth_total > 0 else 0.0
         )
 
+        is_repair_required = (sev != "undamaged")
+        estimate_type = "repair_estimate" if is_repair_required else "inspection_only"
+        comparison_label = (
+            "Potential Repair Savings" if is_repair_required else "Inspection Fee Difference"
+        )
+        summary_notes = (
+            "Baseline algorithmic repair estimate based on predicted damage severity and vehicle segment multiplier."
+            if is_repair_required
+            else "No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0)."
+        )
+
         return {
             "currency": currency,
             "severity": sev,
             "vehicle_category": cat,
             "category_display_name": cat_info.get("display_name", cat.capitalize()),
             "category_multiplier": mult,
+            "is_repair_required": is_repair_required,
+            "estimate_type": estimate_type,
+            "comparison_label": comparison_label,
+            "summary_notes": summary_notes,
             "authorized": {
                 "provider_name": "Authorized Dealership & Service Center",
                 "inspection_fee": auth_fee,

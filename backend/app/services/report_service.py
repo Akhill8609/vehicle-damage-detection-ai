@@ -357,7 +357,13 @@ class ReportGenerationService:
         elements.append(Spacer(1, 10))
 
         # 5. Comparative Repair Cost Breakdown
-        elements.append(Paragraph("2. Comparative Repair Cost Matrix (Algorithmic Estimation)", section_heading))
+        is_undamaged = (severity == "undamaged")
+        section_title = (
+            "2. Inspection & Assessment Fee Matrix (No Repair Required)"
+            if is_undamaged
+            else "2. Comparative Repair Cost Matrix (Algorithmic Estimation)"
+        )
+        elements.append(Paragraph(section_title, section_heading))
 
         estimates = data.get("estimates") or {}
         auth_est = estimates.get("authorized") or {}
@@ -372,7 +378,7 @@ class ReportGenerationService:
                 Paragraph("<b>Verified Local Workshop</b>", body_style),
             ],
             [
-                Paragraph("Inspection & Estimate Fee", body_style),
+                Paragraph("Inspection & Assessment Fee", body_style),
                 Paragraph(f"₹{int(auth_est.get('inspection_fee', 0)):,}", body_style),
                 Paragraph(f"₹{int(local_est.get('inspection_fee', 0)):,}", body_style),
             ],
@@ -387,7 +393,12 @@ class ReportGenerationService:
                 Paragraph(f"₹{int(local_est.get('labor_cost', 0)):,}", body_style),
             ],
             [
-                Paragraph("<b>Total Estimated Outlay</b>", body_style),
+                Paragraph(
+                    "<b>Total Estimated Outlay (Inspection Only)</b>"
+                    if is_undamaged
+                    else "<b>Total Estimated Outlay</b>",
+                    body_style,
+                ),
                 Paragraph(f"<b>₹{int(auth_est.get('total_cost', 0)):,}</b>", body_style),
                 Paragraph(f"<b>₹{int(local_est.get('total_cost', 0)):,}</b>", body_style),
             ],
@@ -413,12 +424,20 @@ class ReportGenerationService:
         elements.append(cost_table)
         elements.append(Spacer(1, 6))
 
-        # Savings Callout
-        savings_text = (
-            f"<b>Comparative Economics Summary:</b> Utilizing a verified multibrand workshop offers a potential "
-            f"savings of <b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership list rates "
-            f"for equivalent repair parameters."
-        )
+        # Savings / Fee Difference Callout
+        if is_undamaged:
+            savings_text = (
+                f"<b>Inspection Fee Difference:</b> No vehicle repair is indicated by the model. "
+                f"Selecting a verified multibrand workshop represents an inspection fee difference of "
+                f"<b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership assessment rates. "
+                f"Parts and labor repair costs are ₹0."
+            )
+        else:
+            savings_text = (
+                f"<b>Comparative Economics Summary:</b> Utilizing a verified multibrand workshop offers a potential "
+                f"savings of <b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership list rates "
+                f"for equivalent repair parameters."
+            )
         savings_box = [[Paragraph(savings_text, body_style)]]
         s_table = Table(savings_box, colWidths=[504])
         s_table.setStyle(
