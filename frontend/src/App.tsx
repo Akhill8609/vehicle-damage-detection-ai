@@ -1,21 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { Routes, Route, useNavigate, useOutletContext, useParams, Navigate } from 'react-router-dom';
 import {
-  ActiveTab,
   AssessmentResponse,
   BackendHealth,
   InspectionRecord,
   SeverityClass,
   VehicleCategory,
 } from './types';
-import { fetchBackendHealth, fetchAssessments, fetchAssessmentById } from './api';
-import { Navbar } from './components/Navbar';
+import { fetchAssessments, fetchAssessmentById } from './api';
+import { AppShell } from './components/AppShell';
 import { DashboardView } from './components/DashboardView';
 import { NewInspectionView } from './components/NewInspectionView';
 import { AnalysisResultsView } from './components/AnalysisResultsView';
 import { CostComparisonView } from './components/CostComparisonView';
 import { HistoryView } from './components/HistoryView';
-import { SystemStatusModal } from './components/SystemStatusModal';
-import { Sparkles, Camera } from 'lucide-react';
+import { ModelArchitectureView } from './components/ModelArchitectureView';
+import { PlusCircle, FileSearch, Loader2, ArrowLeft } from 'lucide-react';
+
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 
 // Baseline fallback demonstration inspections
 const INITIAL_RECORDS: InspectionRecord[] = [
@@ -98,17 +100,243 @@ const convertAssessmentToRecord = (item: AssessmentResponse): InspectionRecord =
   status: 'completed',
 });
 
-export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [health, setHealth] = useState<BackendHealth | null>(null);
-  const [healthLoading, setHealthLoading] = useState<boolean>(true);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [isSpecsModalOpen, setIsSpecsModalOpen] = useState<boolean>(false);
+// Context type for AppShell outlet
+export interface AppShellContext {
+  health: BackendHealth | null;
+  healthLoading: boolean;
+  healthError: string | null;
+  loadHealth: () => void;
+  isSpecsModalOpen: boolean;
+  setIsSpecsModalOpen: (open: boolean) => void;
+}
 
+export function useAppShellContext() {
+  return useOutletContext<AppShellContext>();
+}
+
+/* ─── Dashboard Page Wrapper ─── */
+function DashboardPage() {
+  const { health, healthLoading, setIsSpecsModalOpen } = useAppShellContext();
+  const { records, handleSelectRecord, handleSeverityCardClick } = useAppState();
+  const navigate = useNavigate();
+
+  return (
+    <DashboardView
+      health={health}
+      healthLoading={healthLoading}
+      records={records}
+      onNavigate={(tab) => {
+        const routeMap: Record<string, string> = {
+          'new-inspection': '/inspection/new',
+          'cost-comparison': '/costs',
+          'history': '/history',
+          'system-specs': '/model',
+          'dashboard': '/dashboard',
+        };
+        navigate(routeMap[tab] || '/dashboard');
+      }}
+      onOpenSpecs={() => setIsSpecsModalOpen(true)}
+      onSelectRecord={(record) => {
+        handleSelectRecord(record);
+        navigate('/results/' + record.id);
+      }}
+      onSelectSeverityFilter={(severity) => {
+        handleSeverityCardClick(severity);
+        navigate('/costs');
+      }}
+    />
+  );
+}
+
+/* ─── Inspect Page Wrapper ─── */
+function InspectPage() {
+  const navigate = useNavigate();
+  const { handleAssessmentComplete } = useAppState();
+
+  return (
+    <NewInspectionView
+      onAssessmentComplete={(result, vehicleInfo) => {
+        handleAssessmentComplete(result, vehicleInfo);
+        navigate('/results/' + (result.assessment_id || 'latest'));
+      }}
+      onCancel={() => navigate('/dashboard')}
+    />
+  );
+}
+
+/* ─── Results Page Wrapper ─── */
+function ResultsPage() {
+  const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const { currentAssessment, currentVehicleInfo, handleSelectRecord, records } = useAppState();
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!id || id === 'latest') return;
+    if (
+      currentAssessment &&
+      (currentAssessment.assessment_id === id || (currentAssessment as any).id === id)
+    ) {
+      return;
+    }
+    const localMatch = records.find((r) => r.id === id);
+    if (localMatch) {
+      handleSelectRecord(localMatch);
+      return;
+    }
+    let isMounted = true;
+    setLoading(true);
+    fetchAssessmentById(id)
+      .then((data) => {
+        if (isMounted && data) {
+          handleSelectRecord(convertAssessmentToRecord(data));
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not load assessment by ID:', id, err);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [id, currentAssessment, records]);
+
+  if (loading) {
+    return (
+      <div className="max-w-md mx-auto bg-[#121924] border border-white/10 rounded-2xl p-12 text-center space-y-4 shadow-card">
+        <Loader2 className="w-8 h-8 text-cobalt-400 animate-spin mx-auto" />
+        <p className="text-xs text-white/50 font-mono">Retrieving assessment record {id}...</p>
+      </div>
+    );
+  }
+
+  if (!currentAssessment) {
+    return (
+      <div className="max-w-md mx-auto bg-[#121924] border border-white/10 rounded-2xl p-8 text-center space-y-5 shadow-card">
+        <div className="w-12 h-12 rounded-xl bg-white/5 text-cobalt-400 flex items-center justify-center mx-auto border border-white/10">
+          <FileSearch className="w-6 h-6" />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-white">No Active Inspection Loaded</h3>
+          <p className="text-xs text-white/50 max-w-sm mx-auto mt-1 leading-relaxed">
+            Upload a vehicle photograph in New Inspection to evaluate damage severity with MobileNetV2.
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/80 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-all"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Dashboard</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/inspection/new')}
+            className="px-4 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-lg shadow-cobalt-600/20 inline-flex items-center gap-2 transition-all"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Initiate New Inspection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AnalysisResultsView
+      assessment={currentAssessment}
+      vehicleInfo={currentVehicleInfo}
+      onViewCostComparison={() => navigate('/costs')}
+      onNewInspection={() => navigate('/inspection/new')}
+    />
+  );
+}
+
+/* ─── Cost Page Wrapper ─── */
+function CostPage() {
+  const navigate = useNavigate();
+  const { currentAssessment, currentVehicleInfo, selectedSeverityForCost } = useAppState();
+
+  return (
+    <CostComparisonView
+      initialSeverity={currentAssessment?.predicted_class || selectedSeverityForCost}
+      initialCategory={currentVehicleInfo.category}
+      onNewInspection={() => navigate('/inspection/new')}
+    />
+  );
+}
+
+/* ─── History Page Wrapper ─── */
+function HistoryPage() {
+  const navigate = useNavigate();
+  const { records, handleSelectRecord, loadHistory, historyLoading } = useAppState();
+
+  return (
+    <HistoryView
+      records={records}
+      onSelectRecord={(record) => {
+        handleSelectRecord(record);
+        navigate('/results/' + record.id);
+      }}
+      onNewInspection={() => navigate('/inspection/new')}
+      onRefresh={loadHistory}
+      loading={historyLoading}
+    />
+  );
+}
+
+/* ─── Architecture Page Wrapper ─── */
+function ArchitecturePage() {
+  const { health, healthLoading, setIsSpecsModalOpen } = useAppShellContext();
+  const navigate = useNavigate();
+
+  return (
+    <ModelArchitectureView
+      health={health}
+      loading={healthLoading}
+      onOpenModal={() => setIsSpecsModalOpen(true)}
+      onNewInspection={() => navigate('/inspection/new')}
+    />
+  );
+}
+
+/* ─── Shared App State ─── */
+interface AppStateValues {
+  records: InspectionRecord[];
+  currentAssessment: AssessmentResponse | null;
+  currentVehicleInfo: {
+    id: string;
+    makeModel: string;
+    category: VehicleCategory;
+    previewUrl?: string;
+  };
+  selectedSeverityForCost: SeverityClass;
+  historyLoading: boolean;
+  handleAssessmentComplete: (
+    result: AssessmentResponse,
+    vehicleInfo: { id: string; makeModel: string; category: VehicleCategory; previewUrl?: string }
+  ) => void;
+  handleSelectRecord: (record: InspectionRecord) => void;
+  handleSeverityCardClick: (severity: SeverityClass) => void;
+  loadHistory: () => void;
+}
+
+let _appState: AppStateValues | null = null;
+
+function useAppState(): AppStateValues {
+  if (!_appState) {
+    throw new Error('useAppState must be used within AppStateProvider');
+  }
+  return _appState;
+}
+
+function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [records, setRecords] = useState<InspectionRecord[]>(INITIAL_RECORDS);
-  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
-
-  // Active Assessment for results & cost views
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [currentAssessment, setCurrentAssessment] = useState<AssessmentResponse | null>(null);
   const [currentVehicleInfo, setCurrentVehicleInfo] = useState<{
     id: string;
@@ -120,20 +348,7 @@ export const App: React.FC = () => {
     makeModel: 'Honda City ZX',
     category: 'sedan',
   });
-
-  const loadHealth = async () => {
-    try {
-      setHealthLoading(true);
-      const data = await fetchBackendHealth();
-      setHealth(data);
-      setHealthError(null);
-    } catch (err: any) {
-      const msg = err?.message || 'Failed to reach FastAPI backend service';
-      setHealthError(msg);
-    } finally {
-      setHealthLoading(false);
-    }
-  };
+  const [selectedSeverityForCost, setSelectedSeverityForCost] = useState<SeverityClass>('moderate');
 
   const loadHistory = async () => {
     try {
@@ -150,7 +365,6 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    loadHealth();
     loadHistory();
   }, []);
 
@@ -165,9 +379,7 @@ export const App: React.FC = () => {
     if (vehicleInfo.previewUrl) {
       newRecord.image_preview = vehicleInfo.previewUrl;
     }
-
     setRecords((prev) => [newRecord, ...prev.filter((r) => r.id !== newRecord.id)]);
-    setActiveTab('analysis-results');
   };
 
   const handleSelectRecord = async (record: InspectionRecord) => {
@@ -183,7 +395,6 @@ export const App: React.FC = () => {
           : record.image_preview,
       });
     } catch {
-      // Fallback to record representation in state
       const pseudoAssessment: AssessmentResponse = {
         success: true,
         assessment_id: record.id,
@@ -199,7 +410,6 @@ export const App: React.FC = () => {
         target_architecture: 'MobileNetV2 (224x224 RGB)',
         is_trained_inference: true,
       };
-
       setCurrentAssessment(pseudoAssessment);
       setCurrentVehicleInfo({
         id: record.vehicle_identifier,
@@ -208,144 +418,76 @@ export const App: React.FC = () => {
         previewUrl: record.image_preview,
       });
     }
-
-    setActiveTab('analysis-results');
   };
-
-  const [selectedSeverityForCost, setSelectedSeverityForCost] = useState<SeverityClass>('moderate');
 
   const handleSeverityCardClick = (severity: SeverityClass) => {
     setSelectedSeverityForCost(severity);
-    setActiveTab('cost-comparison');
   };
 
+  _appState = {
+    records,
+    currentAssessment,
+    currentVehicleInfo,
+    selectedSeverityForCost,
+    historyLoading,
+    handleAssessmentComplete,
+    handleSelectRecord,
+    handleSeverityCardClick,
+    loadHistory,
+  };
+
+  return <>{children}</>;
+}
+
+/* ─── Loading Spinner ─── */
+function PageLoader() {
   return (
-    <div className="min-h-screen bg-slate-50 text-navy-900 flex flex-col font-sans selection:bg-electric-600 selection:text-white">
-      {/* Top Navbar */}
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        health={health}
-        healthLoading={healthLoading}
-        healthError={healthError}
-        onRefreshHealth={loadHealth}
-      />
-
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            health={health}
-            healthLoading={healthLoading}
-            records={records}
-            onNavigate={setActiveTab}
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onSelectRecord={handleSelectRecord}
-            onSelectSeverityFilter={handleSeverityCardClick}
-          />
-        )}
-
-        {activeTab === 'new-inspection' && (
-          <NewInspectionView
-            onAssessmentComplete={handleAssessmentComplete}
-            onCancel={() => setActiveTab('dashboard')}
-          />
-        )}
-
-        {activeTab === 'analysis-results' && (
-          currentAssessment ? (
-            <AnalysisResultsView
-              assessment={currentAssessment}
-              vehicleInfo={currentVehicleInfo}
-              onViewCostComparison={() => setActiveTab('cost-comparison')}
-              onNewInspection={() => setActiveTab('new-inspection')}
-            />
-          ) : (
-            <div className="max-w-xl mx-auto surface-card rounded-2xl p-8 border-slate-200 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-electric-50 text-electric-600 flex items-center justify-center mx-auto">
-                <Camera className="w-7 h-7" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-navy-950">No Active Inspection Loaded</h3>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                  Upload an authentic vehicle photograph in New Inspection to evaluate damage severity with our trained MobileNetV2 model.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('new-inspection')}
-                className="px-5 py-2.5 rounded-xl bg-electric-600 hover:bg-electric-700 text-white text-xs font-semibold shadow-xs inline-flex items-center gap-2"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Initiate New Inspection</span>
-              </button>
-            </div>
-          )
-        )}
-
-        {activeTab === 'cost-comparison' && (
-          <CostComparisonView
-            initialSeverity={currentAssessment?.predicted_class || selectedSeverityForCost}
-            initialCategory={currentVehicleInfo.category}
-            onNewInspection={() => setActiveTab('new-inspection')}
-          />
-        )}
-
-        {activeTab === 'history' && (
-          <HistoryView
-            records={records}
-            onSelectRecord={handleSelectRecord}
-            onNewInspection={() => setActiveTab('new-inspection')}
-            onRefresh={loadHistory}
-            loading={historyLoading}
-          />
-        )}
-
-        {activeTab === 'system-specs' && (
-          <div className="max-w-4xl mx-auto space-y-6">
-            <div className="surface-card rounded-2xl p-6 border-slate-200">
-              <h2 className="text-xl font-bold text-navy-950 mb-1">Architecture & Deep Learning Specs</h2>
-              <p className="text-xs text-slate-500">
-                Detailed runtime parameters and storage configurations.
-              </p>
-            </div>
-            <div className="surface-card rounded-2xl p-6 border-slate-200">
-              <button
-                onClick={() => setIsSpecsModalOpen(true)}
-                className="px-4 py-2 rounded-xl bg-electric-600 text-white text-xs font-semibold"
-              >
-                Open System Inspector Modal
-              </button>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>
-            Intelligent Vehicle Damage Detection & Comparative Cost Estimation • University PBL Engineering Project
-          </p>
-          <div className="flex items-center gap-4 text-[11px] text-slate-400">
-            <span>MobileNetV2 (224×224 RGB)</span>
-            <span>FastAPI Backend</span>
-            <span>SQLite Database</span>
-            <span>ReportLab PDF Engine</span>
-            <span>React + TypeScript</span>
-          </div>
-        </div>
-      </footer>
-
-      {/* System Status Modal */}
-      <SystemStatusModal
-        isOpen={isSpecsModalOpen}
-        onClose={() => setIsSpecsModalOpen(false)}
-        health={health}
-        loading={healthLoading}
-        error={healthError}
-      />
+    <div className="min-h-screen flex items-center justify-center bg-graphite">
+      <Loader2 className="w-8 h-8 text-cobalt-400 animate-spin" />
     </div>
   );
+}
+
+/* ─── Root App Component ─── */
+export const App: React.FC = () => {
+  return (
+    <AppStateProvider>
+      <Routes>
+        {/* Public Landing Page */}
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <LandingPage />
+            </Suspense>
+          }
+        />
+
+        {/* Primary Application Shell */}
+        <Route element={<AppShell />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/inspection/new" element={<InspectPage />} />
+          <Route path="/results/:id" element={<ResultsPage />} />
+          <Route path="/inspection/results/:id" element={<ResultsPage />} />
+          <Route path="/costs" element={<CostPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/model" element={<ArchitecturePage />} />
+          <Route path="/architecture" element={<ArchitecturePage />} />
+
+          {/* Backward compatibility aliases */}
+          <Route path="/app" element={<DashboardPage />} />
+          <Route path="/app/inspect" element={<InspectPage />} />
+          <Route path="/app/results/:id" element={<ResultsPage />} />
+          <Route path="/app/costs" element={<CostPage />} />
+          <Route path="/app/history" element={<HistoryPage />} />
+          <Route path="/app/architecture" element={<ArchitecturePage />} />
+        </Route>
+
+        {/* Fallback to homepage */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AppStateProvider>
+  );
 };
+
 export default App;

@@ -12,6 +12,7 @@ import {
   Store,
   ArrowRight,
   ShieldCheck,
+  Info,
 } from 'lucide-react';
 
 interface CostComparisonViewProps {
@@ -53,30 +54,32 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
   const isUndamaged = severity === 'undamaged';
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-200">
+    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-150">
       {/* Header & Configuration Controls */}
-      <div className="surface-card rounded-2xl p-6 border-slate-200 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#121924] border border-white/10 rounded-2xl p-5 sm:p-7 relative overflow-hidden backdrop-blur-sm space-y-6">
+        <div className="absolute -top-24 -right-24 w-80 h-80 bg-cobalt-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div>
-            <span className="badge-pill bg-emerald-50 text-emerald-800 border border-emerald-200 mb-1.5">
-              <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-[10px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-cobalt-500/10 text-cobalt-400 border border-cobalt-500/20">
+                REPAIR ECONOMICS BENCHMARK
+              </span>
+              <span className="text-xs text-white/40">Baseline Matrix v1.0</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              Authorized Service Center vs. Multibrand Workshop
+            </h1>
+            <p className="text-xs text-white/60 mt-1 max-w-2xl leading-relaxed">
               {isUndamaged
-                ? 'Automotive Inspection & Diagnostic Fees'
-                : 'Automotive Repair Economics Engine'}
-            </span>
-            <h2 className="text-xl font-bold text-navy-950">
-              Authorized Service Center vs. Local Workshop Benchmarking
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {isUndamaged
-                ? 'Algorithmic inspection and assessment fee comparison for undamaged vehicles. No physical repairs or replacement parts are required.'
-                : 'Algorithmic repair cost comparison calibrated to OEM parts, labor norms, and multi-brand workshop rates.'}
+                ? 'Algorithmic inspection and diagnostic fee comparison for undamaged vehicles. No replacement parts or repair operations are required.'
+                : 'Algorithmic repair cost comparison calibrated to OEM parts, labor norms, and multi-brand workshop rates across vehicle segments.'}
             </p>
           </div>
 
           <button
             onClick={onNewInspection}
-            className="px-4 py-2 rounded-xl bg-electric-600 hover:bg-electric-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 self-start md:self-center"
+            className="px-4 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-lg shadow-cobalt-600/20 flex items-center gap-2 self-start md:self-center transition-all shrink-0"
           >
             <span>Run New AI Assessment</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -84,19 +87,21 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
         </div>
 
         {/* Dynamic Controls Bar */}
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+        <div className="pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 relative z-10">
           {/* Severity Class Selector */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Damage Tier:</span>
-            <div className="flex bg-slate-100 p-1 rounded-xl">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider text-[11px]">
+              Damage Tier:
+            </span>
+            <div className="flex bg-[#0a0f18] p-1 rounded-xl border border-white/10">
               {severityOptions.map((opt) => (
                 <button
                   key={opt.id}
                   onClick={() => setSeverity(opt.id)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                     severity === opt.id
-                      ? 'bg-white text-navy-950 shadow-xs'
-                      : 'text-slate-600 hover:text-navy-950'
+                      ? 'bg-cobalt-600 text-white font-semibold shadow-sm'
+                      : 'text-white/60 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   {opt.label}
@@ -106,16 +111,18 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
           </div>
 
           {/* Vehicle Category Selector */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Vehicle Segment:</span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider text-[11px]">
+              Segment Multiplier:
+            </span>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as VehicleCategory)}
-              className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-medium text-navy-900 focus:outline-none focus:ring-1 focus:ring-electric-500 capitalize"
+              className="text-xs px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#0a0f18] font-mono text-white focus:outline-none focus:border-cobalt-500 capitalize cursor-pointer"
             >
               {Object.entries(VEHICLE_MULTIPLIERS).map(([catKey, info]) => (
-                <option key={catKey} value={catKey}>
-                  {catKey.toUpperCase()} ({info.multiplier}x benchmark)
+                <option key={catKey} value={catKey} className="bg-[#0d1219] text-white">
+                  {catKey.toUpperCase()} ({info.multiplier.toFixed(2)}× benchmark)
                 </option>
               ))}
             </select>
@@ -123,75 +130,75 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
         </div>
       </div>
 
-      {/* Comparative Savings / Inspection Fee Difference Callout */}
+      {/* Comparative Difference Callout */}
       {estimate.savings_amount > 0 && (
         <div
-          className={`p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
             isUndamaged
-              ? 'bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent border border-sky-500/20'
-              : 'bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20'
+              ? 'bg-white/[0.03] border-white/10'
+              : 'bg-emerald-950/20 border-emerald-500/30'
           }`}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-start sm:items-center gap-3">
             <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                 isUndamaged
-                  ? 'bg-sky-100 text-sky-700'
-                  : 'bg-emerald-100 text-emerald-700'
+                  ? 'bg-white/5 border-white/10 text-white'
+                  : 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
               }`}
             >
               {isUndamaged ? (
-                <ShieldCheck className="w-5 h-5 text-sky-600" />
+                <ShieldCheck className="w-5 h-5 text-white/70" />
               ) : (
-                <TrendingDown className="w-5 h-5 text-emerald-600" />
+                <TrendingDown className="w-5 h-5 text-emerald-400" />
               )}
             </div>
             <div>
               <h4
-                className={`text-sm font-bold ${
-                  isUndamaged ? 'text-slate-950' : 'text-emerald-950'
+                className={`text-xs sm:text-sm font-bold ${
+                  isUndamaged ? 'text-white' : 'text-emerald-300'
                 }`}
               >
                 {isUndamaged
-                  ? 'Inspection Fee Difference'
-                  : 'Potential Savings with Verified Multibrand Workshop'}
+                  ? 'Inspection & Diagnostic Fee Difference'
+                  : 'Potential Cost Reduction via Verified Multibrand Workshop'}
               </h4>
               <p
-                className={`text-xs ${
-                  isUndamaged ? 'text-slate-700' : 'text-emerald-800'
+                className={`text-xs mt-0.5 leading-relaxed ${
+                  isUndamaged ? 'text-white/60' : 'text-emerald-200/80'
                 }`}
               >
                 {isUndamaged ? (
                   <>
-                    No repair indicated by AI assessment. Selecting a verified multibrand workshop for diagnostic assessment
-                    offers an inspection fee difference of{' '}
-                    <strong className="font-extrabold text-navy-950">
+                    No repair required for pristine vehicles. Diagnostic safety checks at multibrand workshops show an inspection fee difference of{' '}
+                    <strong className="font-mono font-bold text-white">
                       ₹{estimate.savings_amount.toLocaleString('en-IN')}
                     </strong>{' '}
-                    ({estimate.savings_percentage}%) compared to authorized dealership assessment rates. Parts and labour costs are ₹0.
+                    ({estimate.savings_percentage}%). Parts and repair labor are strictly ₹0.
                   </>
                 ) : (
                   <>
-                    Save approximately{' '}
-                    <strong className="font-extrabold text-emerald-900">
+                    Indicative savings of approximately{' '}
+                    <strong className="font-mono font-bold text-emerald-300">
                       ₹{estimate.savings_amount.toLocaleString('en-IN')}
                     </strong>{' '}
-                    ({estimate.savings_percentage}%) compared to dealership list prices for identical repair scope.
+                    ({estimate.savings_percentage}%) compared to dealership list rates for equivalent repair scope.
                   </>
                 )}
               </p>
             </div>
           </div>
+
           <span
-            className={`self-start sm:self-auto text-xs font-extrabold px-3 py-1.5 rounded-full font-mono shrink-0 ${
+            className={`self-start sm:self-auto text-xs font-mono font-bold px-3 py-1 rounded-full tabular-nums border shrink-0 ${
               isUndamaged
-                ? 'bg-slate-800 text-white'
-                : 'bg-emerald-600 text-white'
+                ? 'bg-white/10 text-white border-white/20'
+                : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
             }`}
           >
             {isUndamaged
               ? `${estimate.savings_percentage}% Fee Difference`
-              : `${estimate.savings_percentage}% Cost Reduction`}
+              : `${estimate.savings_percentage}% Savings`}
           </span>
         </div>
       )}
@@ -199,71 +206,71 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
       {/* Side-by-Side Dual Cost Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Card 1: Authorized Service Center */}
-        <div className="surface-card rounded-2xl p-6 border-slate-200 flex flex-col justify-between relative overflow-hidden">
+        <div className="bg-[#121924] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5 hover:border-white/20 transition-all">
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-slate-100 text-slate-700">
+                <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-cobalt-400">
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-navy-950">Authorized Dealership</h3>
-                  <p className="text-[11px] text-slate-500">OEM genuine parts & factory paint booth</p>
+                  <h3 className="text-sm sm:text-base font-bold text-white">Authorized Dealership</h3>
+                  <p className="text-[11px] text-white/50">OEM factory parts & dedicated baking booth</p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                OEM Warranty
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-white/5 text-white/80 border border-white/10">
+                OEM STANDARD
               </span>
             </div>
 
-            {/* Total Cost Primary Metric */}
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-              <span className="text-[11px] text-slate-400 font-semibold uppercase">
+            {/* Total Cost Metric */}
+            <div className="p-4 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1">
+              <span className="text-[11px] text-white/50 font-semibold uppercase tracking-wider">
                 {isUndamaged ? 'Total Inspection Outlay' : 'Total Estimated Outlay'}
               </span>
-              <div className="text-3xl font-extrabold text-navy-950 font-mono">
+              <div className="text-2xl sm:text-3xl font-bold text-white font-mono tabular-nums">
                 ₹{estimate.authorized.total_cost.toLocaleString('en-IN')}
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 pt-1">
-                <Clock className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-1.5 text-xs text-white/60 pt-0.5">
+                <Clock className="w-3.5 h-3.5 text-white/40" />
                 <span>
-                  Estimated Turnaround: <strong>{estimate.authorized.turnaround_days} working days</strong>
+                  Turnaround: <strong className="text-white">{estimate.authorized.turnaround_days} working days</strong>
                 </span>
               </div>
             </div>
 
             {/* Itemized Breakdown Table */}
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Inspection & Assessment Fee:</span>
-                <span className="font-mono font-semibold text-navy-950">
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
+                <span>Inspection & Diagnostic Fee:</span>
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.authorized.inspection_fee.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
                 <span>OEM Replacement Parts:</span>
-                <span className="font-mono font-semibold text-navy-950">
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.authorized.parts_cost.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Factory Labor & Paint Booth:</span>
-                <span className="font-mono font-semibold text-navy-950">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
+                <span>Factory Labor & Booth Refinishing:</span>
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.authorized.labor_cost.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-t border-slate-200 font-bold text-navy-950">
-                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Estimated Outlay:'}</span>
-                <span className="font-mono">
+              <div className="flex justify-between py-2.5 border-t border-white/15 font-bold text-white">
+                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Outlay:'}</span>
+                <span className="font-mono tabular-nums text-sm">
                   ₹{estimate.authorized.total_cost.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
 
             {/* Scope description */}
-            <div className="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600">
-              <strong className="block text-navy-900 mb-0.5">
-                {isUndamaged ? 'Recommended Inspection Scope:' : 'Recommended Dealership Scope:'}
+            <div className="p-3.5 rounded-xl bg-[#0a0f18] border border-white/10 text-[11px] text-white/60 leading-relaxed">
+              <strong className="block text-white font-semibold mb-1">
+                {isUndamaged ? 'Inspection Protocol:' : 'Authorized Scope:'}
               </strong>
               {estimate.authorized.repair_scope}
             </div>
@@ -271,71 +278,71 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
         </div>
 
         {/* Card 2: Verified Local Workshop */}
-        <div className="surface-card rounded-2xl p-6 border-electric-200 bg-white flex flex-col justify-between relative overflow-hidden shadow-xs">
+        <div className="bg-[#121924] border border-emerald-500/20 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5 hover:border-emerald-500/40 transition-all">
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-electric-50 text-electric-600">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
                   <Store className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-navy-950">Local Multibrand Workshop</h3>
-                  <p className="text-[11px] text-slate-500">OES panels, beating & high-grade 2K paint</p>
+                  <h3 className="text-sm sm:text-base font-bold text-white">Verified Multibrand Workshop</h3>
+                  <p className="text-[11px] text-white/50">OES panels, beating & high-grade 2K paint</p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Value Choice
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                VALUE CHOICE
               </span>
             </div>
 
-            {/* Total Cost Primary Metric */}
-            <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-100 space-y-1">
-              <span className="text-[11px] text-emerald-700 font-semibold uppercase">
+            {/* Total Cost Metric */}
+            <div className="p-4 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1">
+              <span className="text-[11px] text-white/50 font-semibold uppercase tracking-wider">
                 {isUndamaged ? 'Total Inspection Outlay' : 'Total Estimated Outlay'}
               </span>
-              <div className="text-3xl font-extrabold text-emerald-950 font-mono">
+              <div className="text-2xl sm:text-3xl font-bold text-emerald-400 font-mono tabular-nums">
                 ₹{estimate.local.total_cost.toLocaleString('en-IN')}
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-emerald-800 pt-1">
-                <Clock className="w-3.5 h-3.5 text-emerald-600" />
+              <div className="flex items-center gap-1.5 text-xs text-white/60 pt-0.5">
+                <Clock className="w-3.5 h-3.5 text-white/40" />
                 <span>
-                  Estimated Turnaround: <strong>{estimate.local.turnaround_days} working days</strong>
+                  Turnaround: <strong className="text-white">{estimate.local.turnaround_days} working days</strong>
                 </span>
               </div>
             </div>
 
             {/* Itemized Breakdown Table */}
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Inspection & Assessment Fee:</span>
-                <span className="font-mono font-semibold text-navy-950">
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
+                <span>Inspection & Diagnostic Fee:</span>
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.local.inspection_fee.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
                 <span>OES / Aftermarket Quality Parts:</span>
-                <span className="font-mono font-semibold text-navy-950">
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.local.parts_cost.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 text-slate-600">
-                <span>Workshop Labor & 2K Finishing:</span>
-                <span className="font-mono font-semibold text-navy-950">
+              <div className="flex justify-between py-2 border-b border-white/5 text-white/70">
+                <span>Workshop Labor & 2K Paintwork:</span>
+                <span className="font-mono font-medium text-white tabular-nums">
                   ₹{estimate.local.labor_cost.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-t border-emerald-200 font-bold text-emerald-950">
-                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Estimated Outlay:'}</span>
-                <span className="font-mono">
+              <div className="flex justify-between py-2.5 border-t border-white/15 font-bold text-emerald-400">
+                <span>{isUndamaged ? 'Total Inspection Outlay:' : 'Total Outlay:'}</span>
+                <span className="font-mono tabular-nums text-sm">
                   ₹{estimate.local.total_cost.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
 
             {/* Scope description */}
-            <div className="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600">
-              <strong className="block text-navy-900 mb-0.5">
-                {isUndamaged ? 'Recommended Inspection Scope:' : 'Recommended Workshop Scope:'}
+            <div className="p-3.5 rounded-xl bg-[#0a0f18] border border-white/10 text-[11px] text-white/60 leading-relaxed">
+              <strong className="block text-white font-semibold mb-1">
+                {isUndamaged ? 'Inspection Protocol:' : 'Workshop Scope:'}
               </strong>
               {estimate.local.repair_scope}
             </div>
@@ -343,15 +350,15 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
         </div>
       </div>
 
-      {/* Disclaimers & Methodology Card */}
-      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 space-y-2">
-        <div className="flex items-center gap-2 text-slate-700 font-semibold">
-          <ShieldCheck className="w-4 h-4 text-electric-600" />
-          <span>Pricing Basis & Estimation Assumptions</span>
+      {/* Pricing Disclaimer & Assumptions Card */}
+      <div className="bg-[#121924] border border-white/10 rounded-2xl p-5 text-xs text-white/60 space-y-2">
+        <div className="flex items-center gap-2 text-white font-semibold">
+          <Info className="w-4 h-4 text-cobalt-400 shrink-0" />
+          <span>Pricing Methodology & Academic Estimation Basis</span>
         </div>
-        <p className="text-[11px] leading-relaxed">
+        <p className="text-[11px] leading-relaxed text-white/50">
           {estimate.estimate_disclaimer ||
-            'All repair cost figures are algorithmic baseline estimates derived from configurable industry assumptions for comparative academic evaluation. They do not constitute binding commercial quotations, formal insurance claim adjustments, or physical component defect verifications.'}
+            'All repair figures are algorithmic baseline estimates derived from configurable industry assumptions for comparative academic evaluation. They do not constitute binding commercial quotations, formal insurance claim adjustments, or physical component defect certifications.'}
         </p>
       </div>
     </div>

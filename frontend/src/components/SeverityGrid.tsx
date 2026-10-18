@@ -14,58 +14,53 @@ export const SeverityGrid: React.FC<SeverityGridProps> = ({ onSelectSeverity }) 
     description: string;
     repairScope: string;
     estRange: string;
-    accentBorder: string;
+    borderAccent: string;
     badgeBg: string;
-    badgeText: string;
     icon: React.ReactNode;
   }[] = [
     {
       severity: 'undamaged',
-      tier: 'Class 0',
+      tier: 'CLASS 0',
       title: 'Undamaged',
-      description: 'Pristine bodywork, OEM factory panel alignment, zero structural deformation.',
+      description: 'Factory panel alignment, pristine paint surface, zero detected structural or body deformation.',
       repairScope: 'Safety inspection only; clean vehicle certification.',
       estRange: '₹500 – ₹1,500',
-      accentBorder: 'hover:border-emerald-300',
-      badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      badgeText: 'text-emerald-700',
-      icon: <ShieldCheck className="w-5 h-5 text-emerald-600" />,
+      borderAccent: 'border-emerald-500/30 hover:border-emerald-500/60',
+      badgeBg: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30',
+      icon: <ShieldCheck className="w-4 h-4 text-emerald-400" />,
     },
     {
       severity: 'minor',
-      tier: 'Class 1',
+      tier: 'CLASS 1',
       title: 'Minor Severity',
-      description: 'Surface clear-coat scratches, small bumper scuffs, light surface dings under 5 cm.',
-      repairScope: 'Clear-coat rubbing, buffing, PDR (paintless dent removal), spot blending.',
+      description: 'Superficial clear-coat abrasions, light bumper scuffs, surface paint blemishes under 5 cm.',
+      repairScope: 'Clear-coat rubbing, buffing, PDR, localized spot refinishing.',
       estRange: '₹3,400 – ₹8,000',
-      accentBorder: 'hover:border-sky-300',
-      badgeBg: 'bg-sky-50 text-sky-700 border-sky-200',
-      badgeText: 'text-sky-700',
-      icon: <Info className="w-5 h-5 text-sky-600" />,
+      borderAccent: 'border-sky-500/30 hover:border-sky-500/60',
+      badgeBg: 'bg-sky-950/60 text-sky-300 border-sky-500/30',
+      icon: <Info className="w-4 h-4 text-sky-400" />,
     },
     {
       severity: 'moderate',
-      tier: 'Class 2',
+      tier: 'CLASS 2',
       title: 'Moderate Severity',
-      description: 'Deep crease panel dents, bumper detachment, light fixture fracture, body creases.',
-      repairScope: 'Panel beating, plastic welding, baking booth 2K repainting, bracket realignment.',
+      description: 'Creased sheet metal, deep bumper detachment, light fixture fracture, multi-panel scratches.',
+      repairScope: 'Panel beating, plastic welding, baking booth 2K repainting.',
       estRange: '₹15,000 – ₹31,000',
-      accentBorder: 'hover:border-amber-300',
-      badgeBg: 'bg-amber-50 text-amber-800 border-amber-200',
-      badgeText: 'text-amber-800',
-      icon: <AlertTriangle className="w-5 h-5 text-amber-600" />,
+      borderAccent: 'border-amber-500/30 hover:border-amber-500/60',
+      badgeBg: 'bg-amber-950/60 text-amber-300 border-amber-500/30',
+      icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
     },
     {
       severity: 'severe',
-      tier: 'Class 3',
+      tier: 'CLASS 3',
       title: 'Severe Damage',
-      description: 'Crumpled impact zones, chassis deformation, totaled panels, radiator/suspension damage.',
-      repairScope: 'Chassis pulling jig, structural panel replacement, full respray, mechanical inspection.',
+      description: 'Crumpled crumple zones, structural chassis deformation, totaled panels, radiator or suspension shock.',
+      repairScope: 'Chassis pulling jig, structural replacement, full booth respray.',
       estRange: '₹48,000 – ₹88,000+',
-      accentBorder: 'hover:border-rose-300',
-      badgeBg: 'bg-rose-50 text-rose-700 border-rose-200',
-      badgeText: 'text-rose-700',
-      icon: <AlertOctagon className="w-5 h-5 text-rose-600" />,
+      borderAccent: 'border-rose-500/30 hover:border-rose-500/60',
+      badgeBg: 'bg-rose-950/60 text-rose-300 border-rose-500/30',
+      icon: <AlertOctagon className="w-4 h-4 text-rose-400" />,
     },
   ];
 
@@ -73,46 +68,48 @@ export const SeverityGrid: React.FC<SeverityGridProps> = ({ onSelectSeverity }) 
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-base font-bold text-navy-950 tracking-tight flex items-center gap-2">
+          <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
             Target Severity Classification Tiers
           </h3>
-          <p className="text-xs text-slate-500">
-            Canonical 4-class output taxonomy with IEEE PBL repair cost benchmarking.
+          <p className="text-xs text-white/50">
+            Canonical 4-class output taxonomy with algorithmic repair cost benchmarking.
           </p>
         </div>
-        <span className="text-xs text-slate-400 font-mono">MobileNetV2 Softmax</span>
+        <span className="text-[11px] font-mono text-white/70 bg-white/10 px-2.5 py-1 rounded-lg border border-white/15">
+          Softmax 4-Class Output
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {cards.map((c) => (
           <div
             key={c.severity}
             onClick={() => onSelectSeverity && onSelectSeverity(c.severity)}
-            className={`surface-card rounded-2xl p-5 ${c.accentBorder} transition-all cursor-pointer group flex flex-col justify-between`}
+            className={`surface-card rounded-2xl p-5 border ${c.borderAccent} bg-[#121924] hover:bg-[#151e2b] transition-all cursor-pointer flex flex-col justify-between group shadow-card`}
           >
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${c.badgeBg}`}>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${c.badgeBg}`}>
                   {c.tier}
                 </span>
-                <div className="p-2 rounded-xl bg-slate-50 group-hover:scale-110 transition-transform">
+                <div className="p-1.5 rounded-lg bg-white/5 group-hover:bg-white/10 transition-colors">
                   {c.icon}
                 </div>
               </div>
 
-              <h4 className="text-base font-bold text-navy-950 mb-1.5">{c.title}</h4>
-              <p className="text-xs text-slate-500 leading-relaxed min-h-[3rem] mb-3">
+              <h4 className="text-sm font-bold text-white mb-1.5">{c.title}</h4>
+              <p className="text-xs text-white/60 leading-relaxed min-h-[2.75rem] mb-3">
                 {c.description}
               </p>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 space-y-2">
+            <div className="pt-3 border-t border-white/5 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Est. Repair Range:</span>
-                <span className="font-bold text-navy-950 font-mono">{c.estRange}</span>
+                <span className="text-white/40">Indicative Outlay:</span>
+                <span className="font-semibold text-white font-mono tabular-nums">{c.estRange}</span>
               </div>
-              <div className="text-[11px] text-slate-500 flex items-center gap-1.5 line-clamp-1">
-                <Wrench className="w-3 h-3 text-slate-400 shrink-0" />
+              <div className="text-[11px] text-white/50 flex items-center gap-1.5 line-clamp-1">
+                <Wrench className="w-3 h-3 text-white/30 shrink-0" />
                 <span className="truncate">{c.repairScope}</span>
               </div>
             </div>
@@ -122,3 +119,5 @@ export const SeverityGrid: React.FC<SeverityGridProps> = ({ onSelectSeverity }) 
     </div>
   );
 };
+
+export default SeverityGrid;

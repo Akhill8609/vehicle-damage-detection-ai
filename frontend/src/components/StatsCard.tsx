@@ -17,40 +17,49 @@ export const StatsCard: React.FC<StatsCardProps> = ({
   value,
   subtitle,
   icon,
-  iconBgColor = 'bg-electric-50 text-electric-600',
+  iconBgColor = 'bg-white/10 text-white border border-white/15',
   badge,
 }) => {
   const badgeColors = {
-    neutral: 'bg-slate-100 text-slate-700 border-slate-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-800 border-amber-200',
-    info: 'bg-electric-50 text-electric-700 border-electric-200',
+    neutral: 'bg-white/10 text-white/80 border-white/15',
+    success: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30',
+    warning: 'bg-amber-950/60 text-amber-300 border-amber-500/30',
+    info: 'bg-cobalt-950/60 text-cobalt-300 border-cobalt-500/30',
   };
 
   return (
-    <div className="surface-card rounded-2xl p-5 hover:border-slate-300 transition-all">
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-2xl font-bold text-navy-950 tracking-tight">{value}</h3>
-            {badge && (
-              <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                  badgeColors[badge.variant]
-                }`}
-              >
-                {badge.text}
-              </span>
-            )}
-          </div>
-          {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}
+    <div className="surface-card rounded-2xl p-5 border border-white/10 bg-[#121924] hover:border-cobalt-500/40 hover:bg-[#151e2b] transition-all flex flex-col justify-between group">
+      <div>
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            {title}
+          </span>
+          <div className={`p-2 rounded-xl ${iconBgColor} shrink-0`}>{icon}</div>
         </div>
 
-        <div className={`p-3 rounded-xl ${iconBgColor} flex items-center justify-center shrink-0`}>
-          {icon}
+        <div className="flex items-baseline gap-2">
+          <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight tabular-nums font-mono">
+            {value}
+          </h3>
+          {badge && (
+            <span
+              className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border ${
+                badgeColors[badge.variant]
+              }`}
+            >
+              {badge.text}
+            </span>
+          )}
         </div>
       </div>
+
+      {subtitle && (
+        <p className="text-xs text-white/50 mt-2.5 pt-2.5 border-t border-white/5 leading-relaxed">
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 };
+
+export default StatsCard;

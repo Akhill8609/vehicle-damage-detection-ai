@@ -1,50 +1,95 @@
-# Python
+# Python virtual environments
+backend/venv/
+venv/
+ENV/
+env/
+.venv/
+
+# Python bytecode & cache
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
-backend/venv/
-venv/
-ENV/
-env/
-.env
-.env.local
-*.sqlite3
-*.db
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
 
 # Testing & Coverage
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
+.tox/
+.nox/
 
 # Node & Frontend
 frontend/node_modules/
 node_modules/
 frontend/dist/
 dist/
+dist-ssr/
+.vite/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# ML Artifacts & Large Weights (download via scripts/storage)
+# Environment & Secrets (Never commit .env files)
+.env
+.env.local
+.env.*.local
+*.local
+
+# Database & Runtime Data
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+vehicle_damage.db
+
+# Machine Learning Artifacts & Local Datasets
 ml/data/
 ml/dataset/
 real_test_samples/
 *.h5
 *.keras
+*.onnx
+*.pt
+*.pth
 *.tar.gz
 *.zip
 
-# Application Storage & Temporary Files
-backend/storage/uploads/
-backend/storage/temp_frames/
-backend/storage/reports/
+# Application Storage & Generated Runtime Artifacts
+backend/storage/
 storage/
+temp_frames/
+
+# Logs
+logs/
+*.log
 
 # Operating System & IDE
 .DS_Store
 Thumbs.db
+desktop.ini
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
+*.bak
+*.tmp

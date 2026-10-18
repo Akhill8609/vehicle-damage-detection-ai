@@ -4,28 +4,35 @@
 
 @layer base {
   :root {
-    --color-bg: #f8fafc;
-    --color-surface: #ffffff;
-    --color-surface-muted: #f1f5f9;
-    --color-border: #e2e8f0;
-    --color-text-main: #0f172a;
-    --color-text-muted: #64748b;
-    --color-electric: #2563eb;
+    --color-bg: #0d1219;
+    --color-surface: #121924;
+    --color-surface-muted: #16202e;
+    --color-border: rgba(255, 255, 255, 0.1);
+    --color-border-subtle: rgba(255, 255, 255, 0.06);
+    --color-text-main: #FFFFFF;
+    --color-text-muted: #94A3B8;
+    --color-cobalt: #2457D6;
+    --color-graphite: #0d1219;
   }
 
   html {
-    color-scheme: light;
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    background-color: #0d1219;
   }
 
   body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: var(--color-bg);
-    color: var(--color-text-main);
+    background-color: #0d1219;
+    color: #FFFFFF;
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   /* Accessibility: Visible focus indicators */
   :focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid #2457D6;
     outline-offset: 2px;
   }
 
@@ -39,51 +46,148 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+
+    .landing-scan-line {
+      display: none !important;
+    }
+
+    .landing-hero-content {
+      opacity: 1 !important;
+      transform: none !important;
+    }
   }
 }
 
-/* Polished Card & Surface Utilities */
+/* ─── Automotive Surface & Card Utilities ─── */
 .surface-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
+  background-color: #121924;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .surface-card-hover:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 8px -4px rgba(15, 23, 42, 0.04);
-  transform: translateY(-2px);
+  border-color: rgba(36, 87, 214, 0.4);
+  background-color: #16202e;
+  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.6), 0 0 20px -4px rgba(36, 87, 214, 0.2);
+  transform: translateY(-1px);
 }
 
-.surface-muted {
-  background-color: #f8fafc;
-  border: 1px solid #f1f5f9;
+.surface-subtle {
+  background-color: #0a0f18;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 
 .badge-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
+  padding: 0.2rem 0.55rem;
   border-radius: 9999px;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1rem;
 }
 
-/* Subtle scrollbars */
+/* ─── Graphite Dark Surface (Landing Page) ─── */
+.bg-graphite {
+  background-color: #0d1219;
+}
+
+/* ─── Dark Form Controls ─── */
+.dark-input {
+  background-color: #0a0f18;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  transition: all 0.15s ease-in-out;
+}
+.dark-input:focus {
+  border-color: #2457D6;
+  box-shadow: 0 0 0 1px #2457D6, 0 0 15px -3px rgba(36, 87, 214, 0.3);
+  outline: none;
+}
+.dark-input::placeholder {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* ─── Landing Page Scan Line Animation ─── */
+.landing-scan-line-container {
+  mask-image: linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%);
+}
+
+.landing-scan-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(36, 87, 214, 0) 20%,
+    rgba(36, 87, 214, 0.6) 50%,
+    rgba(36, 87, 214, 0) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 20px rgba(36, 87, 214, 0.3), 0 0 60px rgba(36, 87, 214, 0.1);
+  animation: scanDown 4s ease-in-out infinite;
+}
+
+@keyframes scanDown {
+  0% {
+    top: -5%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 105%;
+    opacity: 0;
+  }
+}
+
+/* ─── Landing Page Hero Entrance Animation ─── */
+.landing-hero-content {
+  animation: heroFadeIn 1.2s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+@keyframes heroFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── Landing page transitions ─── */
+.landing-page section {
+  position: relative;
+}
+
+/* ─── Subtle Dark Scrollbar ─── */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #0a0f18;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #1e293b;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #334155;
 }
