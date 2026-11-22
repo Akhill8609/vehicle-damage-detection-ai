@@ -236,12 +236,38 @@ class VehicleDamageModelService:
             probabilities[name] = float(raw_predictions[idx])
 
         top_class_idx = int(np.argmax(raw_predictions))
-        predicted_class = clean_classes[top_class_idx]
+        raw_top_class = clean_classes[top_class_idx]
         confidence = float(raw_predictions[top_class_idx])
+
+        # Hierarchical damage probability mass calculation:
+        # P(damage) = P(minor) + P(moderate) + P(severe)
+        damage_prob = float(
+            probabilities.get("minor", 0.0)
+            + probabilities.get("moderate", 0.0)
+            + probabilities.get("severe", 0.0)
+        )
+
+        decision_rule = "direct_argmax"
+        predicted_class = raw_top_class
+
+        # If argmax is undamaged, but the cumulative mass of damage evidence >= 0.50,
+        # override to the most probable damage category among {minor, moderate, severe}
+        if raw_top_class == "undamaged" and damage_prob >= 0.50:
+            damaged_candidates = {
+                k: probabilities[k] for k in ["minor", "moderate", "severe"] if k in probabilities
+            }
+            if damaged_candidates:
+                best_damaged_class = max(damaged_candidates, key=damaged_candidates.get)
+                predicted_class = best_damaged_class
+                confidence = damaged_candidates[best_damaged_class]
+                decision_rule = "hierarchical_damage_mass_override"
 
         return {
             "predicted_class": predicted_class,
             "confidence": round(confidence, 4),
+            "raw_top_class": raw_top_class,
+            "damage_probability": round(damage_prob, 4),
+            "decision_rule": decision_rule,
             "class_probabilities": {k: round(v, 4) for k, v in probabilities.items()},
             "raw_probabilities": probabilities,
             "inference_time_ms": inference_time_ms,

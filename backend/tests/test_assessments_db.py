@@ -11,6 +11,9 @@ client = TestClient(app)
 
 
 def create_test_image_bytes():
+    real_sample = PROJECT_ROOT / "ml" / "data" / "real_test_samples" / "00_undamaged__sample_1.jpg"
+    if real_sample.is_file():
+        return real_sample.read_bytes()
     buf = io.BytesIO()
     img = Image.new("RGB", (224, 224), color=(200, 100, 50))
     img.save(buf, format="JPEG")

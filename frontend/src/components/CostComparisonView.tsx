@@ -28,9 +28,36 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
 }) => {
   const [severity, setSeverity] = useState<SeverityClass>(initialSeverity);
   const [category, setCategory] = useState<VehicleCategory>(initialCategory);
+  const [selectedCarModel, setSelectedCarModel] = useState<string>('Custom Segment Default');
   const [estimate, setEstimate] = useState<ComparativeCostEstimate>(() =>
     calculateCostEstimate(initialSeverity, initialCategory)
   );
+
+  const popularIndianCars: { model: string; category: VehicleCategory; ex: string }[] = [
+    { model: 'Custom Segment Default', category: 'sedan', ex: '-' },
+    { model: 'Maruti Suzuki Swift', category: 'hatchback', ex: '₹6.5L' },
+    { model: 'Hyundai i20', category: 'hatchback', ex: '₹7.0L' },
+    { model: 'Tata Altroz', category: 'hatchback', ex: '₹6.6L' },
+    { model: 'Honda City', category: 'sedan', ex: '₹12.1L' },
+    { model: 'Hyundai Verna', category: 'sedan', ex: '₹11.0L' },
+    { model: 'Maruti Suzuki Dzire', category: 'sedan', ex: '₹6.6L' },
+    { model: 'Kia Seltos', category: 'suv', ex: '₹10.9L' },
+    { model: 'Hyundai Creta', category: 'suv', ex: '₹11.0L' },
+    { model: 'Tata Nexon', category: 'suv', ex: '₹8.0L' },
+    { model: 'Mahindra XUV700', category: 'suv', ex: '₹14.0L' },
+    { model: 'Toyota Fortuner', category: 'suv', ex: '₹33.4L' },
+    { model: 'BMW 3 Series', category: 'luxury', ex: '₹60.6L' },
+    { model: 'Mercedes-Benz C-Class', category: 'luxury', ex: '₹61.8L' },
+    { model: 'Audi A4', category: 'luxury', ex: '₹46.0L' },
+  ];
+
+  const handleCarSelect = (modelName: string) => {
+    setSelectedCarModel(modelName);
+    const found = popularIndianCars.find((c) => c.model === modelName);
+    if (found && found.category) {
+      setCategory(found.category);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -110,6 +137,24 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             </div>
           </div>
 
+          {/* Indian Car Model Quick Selector */}
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider text-[11px]">
+              Indian Car Model:
+            </span>
+            <select
+              value={selectedCarModel}
+              onChange={(e) => handleCarSelect(e.target.value)}
+              className="text-xs px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#0a0f18] font-mono text-white focus:outline-none focus:border-cobalt-500 cursor-pointer"
+            >
+              {popularIndianCars.map((car) => (
+                <option key={car.model} value={car.model} className="bg-[#0d1219] text-white">
+                  {car.model} {car.ex !== '-' ? `(${car.ex})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Vehicle Category Selector */}
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold text-white/60 uppercase tracking-wider text-[11px]">
@@ -117,7 +162,10 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             </span>
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value as VehicleCategory)}
+              onChange={(e) => {
+                setCategory(e.target.value as VehicleCategory);
+                setSelectedCarModel('Custom Segment Default');
+              }}
               className="text-xs px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#0a0f18] font-mono text-white focus:outline-none focus:border-cobalt-500 capitalize cursor-pointer"
             >
               {Object.entries(VEHICLE_MULTIPLIERS).map(([catKey, info]) => (

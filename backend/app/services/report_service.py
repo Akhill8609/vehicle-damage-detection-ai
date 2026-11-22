@@ -205,18 +205,38 @@ class ReportGenerationService:
         except Exception:
             ts_formatted = str(ts_str)
 
+        vehicle_make_model = str(
+            data.get("matched_catalog_vehicle")
+            or data.get("vehicle_make_model")
+            or "Indian Market Vehicle"
+        )
+        reg_id = str(
+            data.get("detected_registration")
+            or data.get("vehicle_id")
+            or data.get("vehicle_identifier")
+            or "N/A"
+        )
+        seg_str = str(data.get("detected_segment") or data.get("vehicle_category", "sedan")).upper()
+        pricing_engine_str = str(data.get("pricing_engine") or "Trained Indian Car ML Model")
+
         metadata_data = [
             [
                 Paragraph("<b>Registration / Identifier:</b>", body_style),
-                Paragraph(str(data.get("vehicle_id") or data.get("vehicle_identifier") or "N/A"), body_style),
+                Paragraph(reg_id, body_style),
                 Paragraph("<b>Inspection Date:</b>", body_style),
                 Paragraph(ts_formatted, body_style),
             ],
             [
                 Paragraph("<b>Make & Model:</b>", body_style),
-                Paragraph(str(data.get("vehicle_make_model") or "Vehicle (Standard)"), body_style),
+                Paragraph(vehicle_make_model, body_style),
                 Paragraph("<b>Vehicle Segment:</b>", body_style),
-                Paragraph(str(data.get("vehicle_category", "sedan")).upper(), body_style),
+                Paragraph(seg_str, body_style),
+            ],
+            [
+                Paragraph("<b>Indian Catalog Match:</b>", body_style),
+                Paragraph(str(data.get("matched_catalog_vehicle") or vehicle_make_model), body_style),
+                Paragraph("<b>Pricing Engine:</b>", body_style),
+                Paragraph(pricing_engine_str, body_style),
             ],
         ]
         meta_table = Table(metadata_data, colWidths=[120, 132, 110, 142])
@@ -240,6 +260,8 @@ class ReportGenerationService:
         confidence = float(data.get("confidence") or 0.0)
         latency = float(data.get("inference_time_ms") or 0.0)
         probabilities = data.get("class_probabilities") or {}
+        decision_rule = data.get("decision_rule") or "direct_argmax"
+        rule_desc = "Hierarchical Override" if decision_rule == "hierarchical_damage_mass_override" else "Direct Argmax"
 
         # Severity Badge Color Mapping
         sev_colors = {
@@ -263,7 +285,7 @@ class ReportGenerationService:
         # Right: Diagnosis Metrics Table
         diag_data = [
             [Paragraph("<b>Classified Severity:</b>", body_style), Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style)],
-            [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> (softmax max)", body_style)],
+            [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> ({rule_desc})", body_style)],
             [Paragraph("<b>Inference Latency:</b>", body_style), Paragraph(f"<b>{latency:.1f} ms</b>", body_style)],
             [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 (224×224 RGB)", body_style)],
         ]

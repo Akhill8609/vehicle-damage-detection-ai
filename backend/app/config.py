@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import List, Union
+from typing import List, Optional, Union
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -71,8 +71,20 @@ class Settings(BaseSettings):
     MAX_VIDEO_FRAMES_SAMPLE: int = 20
     MAX_UPLOAD_SIZE_MB: int = 50
 
+    # Stage-1 Vehicle Verification Gate settings
+    VEHICLE_GATE_ENABLED: bool = True
+    VEHICLE_GATE_MIN_PROBABILITY: float = 0.10
+    VEHICLE_GATE_TOP_MATCH_PROBABILITY: float = 0.06
+    VEHICLE_GATE_TOP_N_MATCH: int = 5
+
+    # Gemini API Settings (Stage-1 Vehicle ID)
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.6-flash,gemini-3.8-flash"
+    VISION_TIMEOUT_SECONDS: float = 12.0
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=[str(BASE_DIR / ".env"), ".env"],
         env_file_encoding="utf-8",
         extra="ignore"
     )
@@ -80,6 +92,15 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def gemini_models_chain(self) -> List[str]:
+        models = [self.GEMINI_MODEL.strip()]
+        for m in self.GEMINI_FALLBACK_MODELS.split(","):
+            cleaned = m.strip()
+            if cleaned and cleaned not in models:
+                models.append(cleaned)
+        return models
 
     @property
     def severity_classes_list(self) -> List[str]:

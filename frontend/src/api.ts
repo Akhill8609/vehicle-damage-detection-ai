@@ -5,11 +5,21 @@ import {
   ComparativeCostEstimate,
   CostEstimateItem,
   InferenceResponse,
+  NonVehicleErrorDetail,
   SeverityClass,
   VehicleCategory,
 } from './types';
 
 export const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+
+export const isNonVehicleError = (
+  err: any
+): err is { response: { status: 422; data: { detail: NonVehicleErrorDetail } } } => {
+  return (
+    err?.response?.status === 422 &&
+    err?.response?.data?.detail?.error_code === 'NON_VEHICLE_IMAGE'
+  );
+};
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -35,13 +45,15 @@ export const predictDamageImage = async (file: File): Promise<InferenceResponse>
 
 export const uploadAssessmentImage = async (
   file: File,
-  vehicleCategory: VehicleCategory = 'sedan',
+  vehicleCategory: string = 'auto',
   vehicleId?: string,
   vehicleMakeModel?: string
 ): Promise<AssessmentResponse> => {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('vehicle_category', vehicleCategory);
+  if (vehicleCategory && vehicleCategory !== 'auto') {
+    formData.append('vehicle_category', vehicleCategory);
+  }
   if (vehicleId) formData.append('vehicle_id', vehicleId);
   if (vehicleMakeModel) formData.append('vehicle_make_model', vehicleMakeModel);
 

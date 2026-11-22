@@ -1,0 +1,32 @@
+{
+  "r2_score": 0.9992,
+  "r2_dealership": 0.9992,
+  "r2_multibrand": 0.9992,
+  "mae_inr": 860.55,
+  "mae_dealership": 1101.67,
+  "mae_multibrand": 619.42,
+  "rmse_inr": 2814.97,
+  "train_samples": 6656,
+  "test_samples": 1664,
+  "catalog_vehicle_count": 104,
+  "algorithm": "RandomForestRegressor (MultiOutput, 100 Trees)",
+  "features": {
+    "categorical": [
+      "brand",
+      "model",
+      "body_segment",
+      "brand_tier",
+      "severity"
+    ],
+    "numeric": [
+      "ex_showroom_lakhs",
+      "oem_parts_index",
+      "labor_rate_index",
+      "prob_undamaged",
+      "prob_minor",
+      "prob_moderate",
+      "prob_severe",
+      "damage_probability"
+    ]
+  }
+}

@@ -62,11 +62,13 @@ yarn-error.log*
 vehicle_damage.db
 
 # Machine Learning Artifacts & Local Datasets
-ml/data/
+ml/data/*
+!ml/data/indian_cars_catalog.csv
 ml/dataset/
 real_test_samples/
 *.h5
 *.keras
+*.joblib
 *.onnx
 *.pt
 *.pth

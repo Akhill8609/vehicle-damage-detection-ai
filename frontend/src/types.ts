@@ -13,17 +13,74 @@ export interface ModelStatus {
   detail: string;
 }
 
+export interface VehicleGateStatus {
+  is_ready: boolean;
+  status: string;
+  architecture: string;
+  min_probability_threshold: number;
+  top_match_threshold?: number;
+  top_n_match?: number;
+  allowlisted_classes_count?: number;
+  gate_enabled?: boolean;
+}
+
 export interface BackendHealth {
   status: 'healthy' | 'unavailable' | 'degraded';
   service: string;
   environment: string;
   api_version: string;
   model: ModelStatus;
+  damage_model?: ModelStatus;
+  vehicle_gate?: VehicleGateStatus;
+  vehicle_identifier?: {
+    is_ready: boolean;
+    status: string;
+    provider: string;
+    gemini_api_configured: boolean;
+    primary_model: string;
+    fallback_models: string[];
+    local_gate_ready: boolean;
+    local_architecture: string;
+  };
+  cost_model?: {
+    is_ready: boolean;
+    status: string;
+    catalog_count: number;
+    pricing_engine: string;
+    r2_score: number;
+    mae_inr: number;
+    algorithm: string;
+  };
   storage: {
     uploads_dir_exists: boolean;
     frames_dir_exists: boolean;
     reports_dir_exists: boolean;
   };
+}
+
+export interface VehicleVerificationResult {
+  is_vehicle: boolean;
+  vehicle_probability: number;
+  matched_label?: string;
+  gate_time_ms: number;
+  top_predictions?: Array<{ label: string; probability: number }>;
+  matched_vehicle_labels?: Array<{ label: string; probability: number; rank: number }>;
+  brand?: string;
+  model?: string;
+  body_segment?: VehicleCategory;
+  registration_plate?: string | null;
+  identification_source?: string;
+}
+
+export interface NonVehicleErrorDetail {
+  error_code: 'NON_VEHICLE_IMAGE';
+  message: string;
+  detected_subject: string;
+  detected_confidence: number;
+  vehicle_probability: number;
+  top_predictions: Array<{ label: string; probability: number }>;
+  gate_time_ms: number;
+  matched_vehicle_labels?: Array<{ label: string; probability: number; rank: number }>;
 }
 
 export interface InferenceResponse {
@@ -35,6 +92,7 @@ export interface InferenceResponse {
   inference_time_ms: number;
   target_architecture: string;
   is_trained_inference: boolean;
+  vehicle_verification?: VehicleVerificationResult;
 }
 
 export interface AssessmentResponse extends InferenceResponse {
@@ -49,6 +107,16 @@ export interface AssessmentResponse extends InferenceResponse {
   image_path?: string;
   report_path?: string;
   estimates?: ComparativeCostEstimate;
+  detected_brand?: string;
+  detected_model?: string;
+  detected_segment?: VehicleCategory;
+  vehicle_confidence?: number;
+  detected_registration?: string;
+  identification_source?: string;
+  matched_catalog_vehicle?: string;
+  pricing_engine?: string;
+  damage_probability?: number;
+  decision_rule?: string;
 }
 
 export interface BenchmarkMetrics {
@@ -83,6 +151,14 @@ export interface ComparativeCostEstimate {
   savings_amount: number;
   savings_percentage: number;
   pricing_basis?: string;
+  pricing_engine?: string;
+  matched_catalog_vehicle?: string;
+  ex_showroom_lakhs?: number;
+  brand_tier?: string;
+  model_metrics?: {
+    r2_score: number;
+    mae_inr: number;
+  };
   estimate_disclaimer?: string;
   is_authoritative_calculation?: boolean;
 }

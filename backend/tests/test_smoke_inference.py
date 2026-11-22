@@ -33,8 +33,8 @@ def test_find_and_validate_test_images_helper():
 def test_full_smoke_test_execution():
     summary = run_smoke_test()
     assert summary["total_samples"] == 8
-    assert summary["correct_predictions"] == 3
-    assert summary["sample_accuracy_pct"] == 37.5
+    assert summary["correct_predictions"] == 4
+    assert summary["sample_accuracy_pct"] == 50.0
     assert summary["avg_latency_ms"] > 0
     assert len(summary["results"]) == 8
 

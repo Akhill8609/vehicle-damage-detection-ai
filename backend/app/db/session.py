@@ -37,6 +37,33 @@ def get_db():
 
 
 def init_db():
-    """Initializes database schema tables, importing models to register them with Base."""
+    """Initializes database schema tables, importing models to register them with Base, and safely migrates columns."""
     import app.db.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+
+    # Safe SQLite schema migration for existing databases
+    if "sqlite" in SQLALCHEMY_DATABASE_URL:
+        try:
+            with engine.connect() as conn:
+                res = conn.exec_driver_sql("PRAGMA table_info(assessments)")
+                existing_cols = {row[1] for row in res.fetchall()}
+
+                new_columns = [
+                    ("detected_brand", "VARCHAR(64)"),
+                    ("detected_model", "VARCHAR(64)"),
+                    ("detected_segment", "VARCHAR(32)"),
+                    ("vehicle_confidence", "FLOAT"),
+                    ("detected_registration", "VARCHAR(32)"),
+                    ("identification_source", "VARCHAR(64) DEFAULT 'local_fallback'"),
+                    ("matched_catalog_vehicle", "VARCHAR(128)"),
+                    ("pricing_engine", "VARCHAR(64) DEFAULT 'trained_indian_car_ml_model'"),
+                    ("damage_probability", "FLOAT"),
+                    ("decision_rule", "VARCHAR(64) DEFAULT 'direct_argmax'"),
+                ]
+
+                for col_name, col_type in new_columns:
+                    if col_name not in existing_cols:
+                        conn.exec_driver_sql(f"ALTER TABLE assessments ADD COLUMN {col_name} {col_type}")
+                conn.commit()
+        except Exception:
+            pass

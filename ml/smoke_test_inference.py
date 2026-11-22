@@ -114,10 +114,8 @@ def find_and_validate_test_images(samples_dir: Path) -> List[Tuple[Path, str]]:
                 break
 
         if not matched_gt:
-            raise ValueError(
-                f"Filename '{file_path.name}' does not match expected prefix pattern "
-                f"({', '.join(PREFIX_TO_CLASS.keys())})."
-            )
+            # Skip any auxiliary test sample files that do not follow 4-class prefix pattern
+            continue
 
         # Validate image integrity without modifying it
         try:

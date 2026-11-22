@@ -33,7 +33,7 @@ def test_health_endpoint_shows_model_ready():
 
 def test_predict_endpoint_with_real_vehicle_image():
     """Verify inference endpoint processing a real vehicle image."""
-    sample_path = PROJECT_ROOT / "ml" / "data" / "sample_raw" / "data1a" / "training" / "01-whole" / "sample_undamaged_0.jpg"
+    sample_path = PROJECT_ROOT / "ml" / "data" / "real_test_samples" / "00_undamaged__sample_1.jpg"
     assert sample_path.is_file(), f"Real sample image missing at {sample_path}"
 
     with open(sample_path, "rb") as f:
@@ -59,10 +59,15 @@ def test_predict_endpoint_with_real_vehicle_image():
     assert data["inference_time_ms"] > 0
     assert data["is_trained_inference"] is True
 
+    # Stage-1 Vehicle verification block
+    assert "vehicle_verification" in data
+    assert data["vehicle_verification"]["is_vehicle"] is True
+    assert data["vehicle_verification"]["vehicle_probability"] >= 0.10
+
 
 def test_assessments_upload_image_with_real_vehicle_image():
     """Verify assessment upload endpoint processing a real vehicle image."""
-    sample_path = PROJECT_ROOT / "ml" / "data" / "sample_raw" / "data3a" / "training" / "01-minor" / "sample_minor_0.jpg"
+    sample_path = PROJECT_ROOT / "ml" / "data" / "real_test_samples" / "01_minor__sample_1.jpeg"
     assert sample_path.is_file(), f"Real sample image missing at {sample_path}"
 
     with open(sample_path, "rb") as f:
@@ -81,6 +86,9 @@ def test_assessments_upload_image_with_real_vehicle_image():
     assert data["overall_severity"] in ["undamaged", "minor", "moderate", "severe"]
     assert data["confidence"] > 0
     assert data["inference_time_ms"] > 0
+    assert "vehicle_verification" in data
+    assert data["vehicle_verification"]["is_vehicle"] is True
+    assert data["vehicle_verification"]["vehicle_probability"] > 0.10
 
 
 def test_predict_endpoint_rejects_empty_payload():
@@ -117,10 +125,11 @@ def test_predict_endpoint_rejects_too_small_dimensions():
 def test_predict_endpoint_handles_unready_model(monkeypatch):
     """When model is unready, predict endpoint must return HTTP 503."""
     monkeypatch.setattr(model_service, "_model", None)
-    img_buf = create_image_file(224, 224)
-    response = client.post(
-        "/api/v1/predict",
-        files={"file": ("test.jpg", img_buf, "image/jpeg")}
-    )
+    real_sample = PROJECT_ROOT / "ml" / "data" / "real_test_samples" / "00_undamaged__sample_1.jpg"
+    with open(real_sample, "rb") as f:
+        response = client.post(
+            "/api/v1/predict",
+            files={"file": ("test.jpg", f, "image/jpeg")}
+        )
     assert response.status_code == 503
     assert "unavailable" in response.json()["detail"].lower()

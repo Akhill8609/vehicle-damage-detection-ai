@@ -10,13 +10,14 @@ import {
   AlertTriangle,
   FileWarning,
   CheckCircle2,
-  SlidersHorizontal,
   ArrowRight,
   Shield,
   Layers,
+  ShieldAlert,
+  Car,
 } from 'lucide-react';
-import { AssessmentResponse, VehicleCategory } from '../types';
-import { uploadAssessmentImage, VEHICLE_MULTIPLIERS, API_BASE_URL } from '../api';
+import { AssessmentResponse, NonVehicleErrorDetail, VehicleCategory } from '../types';
+import { uploadAssessmentImage, API_BASE_URL, isNonVehicleError } from '../api';
 
 interface NewInspectionViewProps {
   onAssessmentComplete: (
@@ -27,10 +28,11 @@ interface NewInspectionViewProps {
 }
 
 export interface InspectionErrorState {
-  category: 'invalid_file' | 'http_400' | 'http_503' | 'connection_error' | 'generic';
+  category: 'invalid_file' | 'http_400' | 'http_503' | 'connection_error' | 'non_vehicle' | 'generic';
   title: string;
   message: string;
   statusCode?: number;
+  nonVehicleData?: NonVehicleErrorDetail;
 }
 
 export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
@@ -39,9 +41,6 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
 }) => {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [vehicleId, setVehicleId] = useState<string>('MH-12-AB-3042');
-  const [vehicleMakeModel, setVehicleMakeModel] = useState<string>('Honda City ZX (2022)');
-  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('sedan');
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorState, setErrorState] = useState<InspectionErrorState | null>(null);
@@ -159,28 +158,38 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
       setSubmitting(true);
       setErrorState(null);
 
-      const result = await uploadAssessmentImage(
-        file,
-        vehicleCategory,
-        vehicleId.trim() || 'VEH-UNKNOWN',
-        vehicleMakeModel.trim() || 'Vehicle (Standard)'
-      );
+      const result = await uploadAssessmentImage(file, 'auto');
 
       if (!result || !result.predicted_class) {
         throw new Error('Inference response missing predicted severity class.');
       }
 
+      const detectedId = result.detected_registration || result.vehicle_id || 'IND-AUTO';
+      const detectedMakeModel = result.matched_catalog_vehicle || result.vehicle_make_model || 'Detected Vehicle';
+      const detectedCat = (result.detected_segment || result.vehicle_category || 'sedan') as VehicleCategory;
+
       onAssessmentComplete(result, {
-        id: vehicleId.trim() || 'VEH-UNKNOWN',
-        makeModel: vehicleMakeModel.trim() || 'Vehicle (Standard)',
-        category: vehicleCategory,
+        id: detectedId,
+        makeModel: detectedMakeModel,
+        category: detectedCat,
         previewUrl: previewUrl || undefined,
       });
     } catch (err: any) {
       const status = err?.response?.status;
       const detail = err?.response?.data?.detail;
 
-      if (status === 400) {
+      if (isNonVehicleError(err) || (status === 422 && detail?.error_code === 'NON_VEHICLE_IMAGE')) {
+        const nonVeh = (detail || {}) as NonVehicleErrorDetail;
+        setErrorState({
+          category: 'non_vehicle',
+          statusCode: 422,
+          title: 'No Vehicle Detected',
+          message:
+            nonVeh.message ||
+            'No motor vehicle detected in the uploaded image. Please upload a clear photograph of a car or damaged vehicle panel.',
+          nonVehicleData: nonVeh,
+        });
+      } else if (status === 400) {
         setErrorState({
           category: 'http_400',
           statusCode: 400,
@@ -227,6 +236,8 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
 
   const renderErrorIcon = () => {
     switch (errorState?.category) {
+      case 'non_vehicle':
+        return <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />;
       case 'connection_error':
         return <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />;
       case 'http_503':
@@ -418,70 +429,66 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Vehicle Metadata & Specifications (5 cols) */}
+          {/* Right Column: 3-Stage Automated Pipeline (5 cols) */}
           <div className="lg:col-span-5 space-y-4">
             <div className="surface-card rounded-2xl p-6 border border-white/10 bg-[#121924] space-y-4">
-              <span className="text-xs font-bold uppercase tracking-wider text-white/60 flex items-center gap-2 pb-3 border-b border-white/10">
-                <SlidersHorizontal className="w-4 h-4 text-cobalt-400" />
-                Vehicle Identity & Body Segment
-              </span>
+              <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                <span className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-cobalt-400" />
+                  3-Stage Automated Pipeline
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cobalt-500/10 border border-cobalt-400/30 text-cobalt-300 font-semibold">
+                  Zero Manual Input
+                </span>
+              </div>
 
-              <div className="space-y-4">
-                <div>
-                  <label htmlFor="vehicle-registration" className="block text-xs font-semibold text-white/80 mb-1.5">
-                    Registration / Identification Tag
-                  </label>
-                  <input
-                    id="vehicle-registration"
-                    type="text"
-                    required
-                    disabled={submitting}
-                    value={vehicleId}
-                    onChange={(e) => setVehicleId(e.target.value)}
-                    placeholder="e.g. MH-12-AB-3042"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl bg-[#0a0f18] border border-white/15 focus:border-cobalt-500 focus:ring-1 focus:ring-cobalt-500 text-white placeholder:text-white/30 outline-none font-mono tabular-nums disabled:opacity-50"
-                  />
-                  <span className="text-[11px] text-white/40 mt-1 block font-mono">
-                    Used for audit records and ReportLab PDF compilation
-                  </span>
+              <div className="space-y-3">
+                {/* Stage 1 */}
+                <div className="p-3.5 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white flex items-center gap-1.5 font-mono">
+                      <span className="w-4 h-4 rounded-full bg-cobalt-500/20 text-cobalt-300 border border-cobalt-400/40 flex items-center justify-center text-[10px]">1</span>
+                      Stage 1: Vehicle Verification & Identification
+                    </span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-white/50 border border-white/10">
+                      Gemini / MobileNetV2
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/60 leading-relaxed">
+                    Verifies motor vehicle imagery, rejects non-vehicles (HTTP 422), identifies Indian Brand/Make & Model, classifies Body Segment, and extracts legible plates.
+                  </p>
                 </div>
 
-                <div>
-                  <label htmlFor="vehicle-make-model" className="block text-xs font-semibold text-white/80 mb-1.5">
-                    Vehicle Make & Model Description
-                  </label>
-                  <input
-                    id="vehicle-make-model"
-                    type="text"
-                    required
-                    disabled={submitting}
-                    value={vehicleMakeModel}
-                    onChange={(e) => setVehicleMakeModel(e.target.value)}
-                    placeholder="e.g. Honda City ZX (2022)"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl bg-[#0a0f18] border border-white/15 focus:border-cobalt-500 focus:ring-1 focus:ring-cobalt-500 text-white placeholder:text-white/30 outline-none disabled:opacity-50"
-                  />
+                {/* Stage 2 */}
+                <div className="p-3.5 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white flex items-center gap-1.5 font-mono">
+                      <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center justify-center text-[10px]">2</span>
+                      Stage 2: Damage Severity Classification
+                    </span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                      Local CNN (100% Offline)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/60 leading-relaxed">
+                    Evaluates damage across 4 canonical classes (<span className="text-white/80">undamaged, minor, moderate, severe</span>) using local fine-tuned MobileNetV2 with hierarchical damage mass verification.
+                  </p>
                 </div>
 
-                <div>
-                  <label htmlFor="vehicle-category" className="block text-xs font-semibold text-white/80 mb-1.5">
-                    Vehicle Segment Multiplier
-                  </label>
-                  <select
-                    id="vehicle-category"
-                    disabled={submitting}
-                    value={vehicleCategory}
-                    onChange={(e) => setVehicleCategory(e.target.value as VehicleCategory)}
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl bg-[#0a0f18] border border-white/15 focus:border-cobalt-500 focus:ring-1 focus:ring-cobalt-500 text-white font-mono outline-none capitalize disabled:opacity-50 cursor-pointer"
-                  >
-                    {Object.entries(VEHICLE_MULTIPLIERS).map(([catKey, info]) => (
-                      <option key={catKey} value={catKey} className="bg-[#0a0f18] text-white">
-                        {catKey.toUpperCase()} ({info.multiplier.toFixed(2)}× base repair matrix)
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11px] text-white/40 mt-1 block font-mono">
-                    Calibrates parts and labor rates against vehicle segment
-                  </span>
+                {/* Stage 3 */}
+                <div className="p-3.5 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white flex items-center gap-1.5 font-mono">
+                      <span className="w-4 h-4 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 flex items-center justify-center text-[10px]">3</span>
+                      Stage 3: Comparative Repair Cost Estimation
+                    </span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                      Trained Indian Car ML
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/60 leading-relaxed">
+                    Matches 104+ Indian catalog vehicles to predict Authorized Dealership vs. Verified Multibrand Workshop INR repair outlays (<span className="text-white/80">R² = 0.999</span>). Undamaged vehicles strictly evaluate to ₹0 parts/labor.
+                  </p>
                 </div>
               </div>
             </div>
@@ -542,7 +549,115 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
         )}
 
         {/* Error Notification Banner */}
-        {errorState && !submitting && (
+        {errorState && !submitting && errorState.category === 'non_vehicle' && (
+          <div className="p-6 rounded-2xl bg-[#111722] border border-amber-500/40 shadow-xl space-y-4 animate-in fade-in duration-150 text-white">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    STAGE-1 GATE REJECTION (HTTP 422)
+                  </span>
+                  <span className="text-white/20">•</span>
+                  <span className="text-xs text-amber-300/80 font-mono">Pre-Classification Gate</span>
+                  <h4 className="text-sm font-bold text-white w-full sm:w-auto">{errorState.title}</h4>
+                </div>
+                <p className="text-xs text-white/75 leading-relaxed">{errorState.message}</p>
+              </div>
+            </div>
+
+            {/* Diagnostic Telemetry Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="p-3 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1">
+                <span className="text-white/40 block text-[10px] uppercase font-mono font-semibold">
+                  Detected Subject (Top 1)
+                </span>
+                <span className="font-semibold text-amber-300 font-mono text-xs capitalize">
+                  {errorState.nonVehicleData?.detected_subject || 'Unknown object'}
+                </span>
+                <span className="text-[10px] text-white/40 block font-mono">
+                  Confidence: {((errorState.nonVehicleData?.detected_confidence ?? 0) * 100).toFixed(1)}%
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1">
+                <span className="text-white/40 block text-[10px] uppercase font-mono font-semibold">
+                  Cumulative Vehicle Score
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-semibold text-rose-400 font-mono text-xs">
+                    {((errorState.nonVehicleData?.vehicle_probability ?? 0) * 100).toFixed(2)}%
+                  </span>
+                  <span className="text-[10px] text-white/40 font-mono">/ 10.00% required</span>
+                </div>
+                <span className="text-[10px] text-rose-400/80 block font-mono">Below Gate Threshold</span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#0a0f18] border border-white/10 space-y-1">
+                <span className="text-white/40 block text-[10px] uppercase font-mono font-semibold">
+                  Gate Latency
+                </span>
+                <span className="font-semibold text-white font-mono text-xs">
+                  {errorState.nonVehicleData?.gate_time_ms ?? 0} ms
+                </span>
+                <span className="text-[10px] text-white/40 block font-mono">MobileNetV2 ImageNet-1K</span>
+              </div>
+            </div>
+
+            {/* Top Predictions Breakdown */}
+            {errorState.nonVehicleData?.top_predictions && errorState.nonVehicleData.top_predictions.length > 0 && (
+              <div className="p-3 rounded-xl bg-[#0a0f18] border border-white/10 space-y-2 text-xs">
+                <span className="text-[10px] text-white/40 font-mono uppercase font-semibold block">
+                  Top ImageNet Classifications
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {errorState.nonVehicleData.top_predictions.map((pred, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 font-mono text-[11px]"
+                    >
+                      <span className="text-white/80 truncate capitalize">
+                        {idx + 1}. {pred.label}
+                      </span>
+                      <span className="text-white/50 shrink-0 tabular-nums ml-2">
+                        {(pred.probability * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Audit Pipeline Invariant Confirmation Banner */}
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-3 text-xs text-amber-200/90">
+              <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="leading-relaxed">
+                <span className="font-bold text-amber-300">Pipeline Invariant Enforced: </span>
+                No damage score or repair estimate was generated. SQLite audit records and upload storage were not modified.
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  removeImage();
+                  fileInputRef.current?.click();
+                }}
+                className="px-4 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-subtle flex items-center gap-2 transition-colors"
+              >
+                <Car className="w-4 h-4" />
+                <span>Choose a Vehicle Photo</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Standard Error Notification Banner (For Non-Gate Errors) */}
+        {errorState && !submitting && errorState.category !== 'non_vehicle' && (
           <div className="p-5 rounded-2xl bg-rose-950/40 border border-rose-800/60 shadow-lg space-y-3 animate-in fade-in duration-150 text-white">
             <div className="flex items-start gap-3">
               {renderErrorIcon()}

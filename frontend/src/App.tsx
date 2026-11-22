@@ -86,9 +86,9 @@ const INITIAL_RECORDS: InspectionRecord[] = [
 const convertAssessmentToRecord = (item: AssessmentResponse): InspectionRecord => ({
   id: item.assessment_id || (item as any).id,
   timestamp: item.timestamp || (item as any).created_at || new Date().toISOString(),
-  vehicle_identifier: item.vehicle_id || item.vehicle_identifier || 'VEH-UNKNOWN',
-  vehicle_make_model: item.vehicle_make_model || 'Vehicle (Standard)',
-  vehicle_category: item.vehicle_category || 'sedan',
+  vehicle_identifier: item.detected_registration || item.vehicle_id || item.vehicle_identifier || 'VEH-UNKNOWN',
+  vehicle_make_model: item.matched_catalog_vehicle || item.vehicle_make_model || 'Vehicle (Standard)',
+  vehicle_category: (item.detected_segment || item.vehicle_category || 'sedan') as VehicleCategory,
   predicted_class: item.predicted_class || item.overall_severity,
   confidence: item.confidence,
   class_probabilities: item.class_probabilities,

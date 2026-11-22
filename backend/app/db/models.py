@@ -31,6 +31,18 @@ class AssessmentRecord(Base):
     estimates = Column(JSON, nullable=False)
     report_path = Column(String(512), nullable=True)
 
+    # 3-Stage Hybrid Pipeline Additions
+    detected_brand = Column(String(64), nullable=True)
+    detected_model = Column(String(64), nullable=True)
+    detected_segment = Column(String(32), nullable=True)
+    vehicle_confidence = Column(Float, nullable=True)
+    detected_registration = Column(String(32), nullable=True)
+    identification_source = Column(String(64), nullable=True, default="local_fallback")
+    matched_catalog_vehicle = Column(String(128), nullable=True)
+    pricing_engine = Column(String(64), nullable=True, default="trained_indian_car_ml_model")
+    damage_probability = Column(Float, nullable=True)
+    decision_rule = Column(String(64), nullable=True, default="direct_argmax")
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "success": True,
@@ -55,4 +67,14 @@ class AssessmentRecord(Base):
             "is_trained_inference": self.is_trained_inference,
             "estimates": self.estimates,
             "report_path": self.report_path,
+            "detected_brand": self.detected_brand,
+            "detected_model": self.detected_model,
+            "detected_segment": self.detected_segment,
+            "vehicle_confidence": round(float(self.vehicle_confidence), 4) if self.vehicle_confidence is not None else None,
+            "detected_registration": self.detected_registration,
+            "identification_source": self.identification_source,
+            "matched_catalog_vehicle": self.matched_catalog_vehicle,
+            "pricing_engine": self.pricing_engine,
+            "damage_probability": round(float(self.damage_probability), 4) if self.damage_probability is not None else None,
+            "decision_rule": self.decision_rule,
         }
