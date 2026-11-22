@@ -197,9 +197,59 @@ class VehicleDamageModelService:
         # Expand batch dimension -> (1, 224, 224, 3)
         return np.expand_dims(img_array, axis=0)
 
+    def create_multicrop_batch(self, pil_img: Image.Image) -> Tuple[np.ndarray, int]:
+        """
+        Generates a 5-view multi-crop batch for robust local MobileNetV2 inference:
+          1. full_image (standard 224x224 resize)
+          2. center_crop_70pct (center 70% width & height)
+          3. bottom_center_crop (bottom 60% height, center 80% width)
+          4. left_half_crop (left 65% width, full height)
+          5. right_half_crop (right 65% width, full height)
+        Returns (batch_tensor, crop_count) where batch_tensor has shape (5, 224, 224, 3).
+        """
+        if pil_img.mode != "RGB":
+            pil_img = pil_img.convert("RGB")
+
+        W, H = pil_img.size
+
+        # View 1: Full image
+        v1 = pil_img.resize(self.target_size, Image.Resampling.BILINEAR)
+
+        # View 2: Center 70%
+        cx_min = int(W * 0.15)
+        cy_min = int(H * 0.15)
+        cx_max = max(cx_min + 10, int(W * 0.85))
+        cy_max = max(cy_min + 10, int(H * 0.85))
+        v2 = pil_img.crop((cx_min, cy_min, cx_max, cy_max)).resize(self.target_size, Image.Resampling.BILINEAR)
+
+        # View 3: Bottom Center (bumper/grille/lower panel focus)
+        bx_min = int(W * 0.10)
+        by_min = int(H * 0.40)
+        bx_max = max(bx_min + 10, int(W * 0.90))
+        by_max = H
+        v3 = pil_img.crop((bx_min, by_min, bx_max, by_max)).resize(self.target_size, Image.Resampling.BILINEAR)
+
+        # View 4: Left 65% (left lights/fender/doors)
+        lx_max = max(10, int(W * 0.65))
+        v4 = pil_img.crop((0, 0, lx_max, H)).resize(self.target_size, Image.Resampling.BILINEAR)
+
+        # View 5: Right 65% (right lights/fender/doors)
+        rx_min = min(W - 10, int(W * 0.35))
+        v5 = pil_img.crop((rx_min, 0, W, H)).resize(self.target_size, Image.Resampling.BILINEAR)
+
+        crops = [v1, v2, v3, v4, v5]
+        arrays = [np.asarray(c, dtype=np.float32) for c in crops]
+
+        if self._model is not None and not self._has_rescaling:
+            arrays = [(a / 127.5) - 1.0 for a in arrays]
+
+        batch = np.stack(arrays, axis=0)
+        return batch, len(crops)
+
     def predict(self, image_input: Union[bytes, io.BytesIO, Image.Image]) -> Dict[str, Any]:
         """
-        Executes genuine deep learning inference on the validated preprocessed image.
+        Executes genuine deep learning inference across 5 multi-crop views
+        on the validated preprocessed image.
         Raises ModelNotReadyError if model weights have not been trained or loaded.
         """
         if not self.is_ready:
@@ -208,9 +258,15 @@ class VehicleDamageModelService:
             )
 
         start_time = time.perf_counter()
-        tensor = self.preprocess_image(image_input)
-        raw_predictions = self._model.predict(tensor, verbose=0)[0]
+        pil_img = self.validate_image_input(image_input)
+        batch_tensor, crop_count = self.create_multicrop_batch(pil_img)
+        batch_preds = self._model.predict(batch_tensor, verbose=0)
         inference_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+
+        # Multi-crop ensemble weighting: 0.40 full image, 0.15 for each of the 4 crops
+        weights = np.array([0.40, 0.15, 0.15, 0.15, 0.15], dtype=np.float32)
+        raw_predictions = np.sum(batch_preds * weights[:, None], axis=0)
+        raw_predictions = raw_predictions / np.sum(raw_predictions)
 
         if len(raw_predictions) != len(self.classes):
             raise RuntimeError(
@@ -272,6 +328,7 @@ class VehicleDamageModelService:
             "raw_probabilities": probabilities,
             "inference_time_ms": inference_time_ms,
             "target_architecture": f"MobileNetV2 ({self.target_size[0]}x{self.target_size[1]} RGB)",
+            "crop_count": crop_count,
             "is_trained_inference": True
         }
 

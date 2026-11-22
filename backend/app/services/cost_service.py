@@ -1,7 +1,7 @@
 """
 Automotive Comparative Repair Cost Estimation Service.
 
-Computes algorithmic repair cost estimates comparing Authorized Service Centers
+Computes panel-aware algorithmic repair cost estimates comparing Authorized Service Centers
 against Verified Multibrand Workshops using our locally trained Indian Car ML Model
 (`ml/saved_models/indian_car_cost_model.joblib`) and Indian Cars Catalog
 (`ml/data/indian_cars_catalog.csv`), with configurable matrix fallback.
@@ -10,11 +10,15 @@ Invariants:
 - `undamaged` vehicles strictly yield parts_cost = 0, labor_cost = 0 (inspection fee only).
 - Authorized total cost is strictly greater than Verified Multibrand total cost.
 - Academic disclaimers are preserved in all responses.
+- Unlisted car models (e.g. Honda Civic) never get mismatched to an arbitrary cheaper model (like Honda Amaze);
+  they are evaluated via a Dynamic Market Profile calibrated by vehicle segment and ex-showroom price tier.
 """
 
+import difflib
 import json
 import logging
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
 import joblib
 import pandas as pd
@@ -32,9 +36,9 @@ DEFAULT_COST_MATRIX: Dict[str, Any] = {
     "currency": "INR",
     "vehicle_categories": {
         "hatchback": {"display_name": "Hatchback (e.g. Swift, i20, Tiago)", "multiplier": 1.0},
-        "sedan": {"display_name": "Compact / Mid-size Sedan (e.g. City, Verna, Dzire)", "multiplier": 1.25},
+        "sedan": {"display_name": "Compact / Mid-size Sedan (e.g. City, Verna, Dzire, Civic)", "multiplier": 1.25},
         "suv": {"display_name": "Compact / Full SUV (e.g. Creta, Seltos, Nexon, Fortuner)", "multiplier": 1.55},
-        "luxury": {"display_name": "Premium / Luxury (e.g. Mercedes C-Class, BMW 3 Series)", "multiplier": 2.80},
+        "luxury": {"display_name": "Premium / Luxury (e.g. Mercedes C-Class, BMW 3 Series, Porsche)", "multiplier": 2.80},
     },
     "severity_baselines": {
         "undamaged": {
@@ -56,15 +60,15 @@ DEFAULT_COST_MATRIX: Dict[str, Any] = {
         "minor": {
             "authorized": {
                 "inspection_fee": 2000,
-                "parts_cost": 3500,
+                "parts_cost": 5500,
                 "labor_cost": 4500,
                 "turnaround_days": 2,
                 "recommended_action": "OEM clear-coat rubbing, buffing, localized bumper refinishing with factory paint code.",
             },
             "local": {
                 "inspection_fee": 500,
-                "parts_cost": 1400,
-                "labor_cost": 2250,
+                "parts_cost": 2200,
+                "labor_cost": 2400,
                 "turnaround_days": 1,
                 "recommended_action": "Spot polish, quick PDR (paintless dent removal) or touch-up blending.",
             },
@@ -72,15 +76,15 @@ DEFAULT_COST_MATRIX: Dict[str, Any] = {
         "moderate": {
             "authorized": {
                 "inspection_fee": 3000,
-                "parts_cost": 16500,
-                "labor_cost": 11500,
+                "parts_cost": 24500,
+                "labor_cost": 16500,
                 "turnaround_days": 5,
                 "recommended_action": "OEM bumper replacement or heavy panel beating, multi-stage baking booth repaint, bracket alignment.",
             },
             "local": {
                 "inspection_fee": 800,
-                "parts_cost": 8500,
-                "labor_cost": 6650,
+                "parts_cost": 11500,
+                "labor_cost": 8500,
                 "turnaround_days": 3,
                 "recommended_action": "Panel repair beating, plastic welding, high-grade 2K paint refinishing.",
             },
@@ -88,15 +92,15 @@ DEFAULT_COST_MATRIX: Dict[str, Any] = {
         "severe": {
             "authorized": {
                 "inspection_fee": 5000,
-                "parts_cost": 55000,
-                "labor_cost": 28000,
+                "parts_cost": 85000,
+                "labor_cost": 42000,
                 "turnaround_days": 14,
                 "recommended_action": "Complete structural chassis alignment, multiple OEM body panels replacement, full booth respray, suspension/radiator check.",
             },
             "local": {
                 "inspection_fee": 1500,
-                "parts_cost": 32000,
-                "labor_cost": 16800,
+                "parts_cost": 42000,
+                "labor_cost": 22000,
                 "turnaround_days": 8,
                 "recommended_action": "Chassis pulling jig, OES panel replacement, welding, comprehensive repainting.",
             },
@@ -175,90 +179,126 @@ class RepairCostService:
         brand: Optional[str],
         model: Optional[str],
         fallback_segment: str = "sedan",
+        estimated_ex_showroom_lakhs: Optional[float] = None,
+        brand_tier: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Performs normalized and fuzzy matching against Indian Cars Catalog.
-        Falls back cleanly to segment and brand-tier defaults if unlisted.
+        Performs strict similarity matching against Indian Cars Catalog.
+        CRITICAL GUARD: Never mismatches an unlisted model of a brand to an arbitrary
+        cheaper car of that brand (e.g. Honda Civic matching Honda Amaze).
+        If the exact model is not cataloged, constructs a clean Dynamic Market Profile.
         """
         clean_seg = fallback_segment.lower() if fallback_segment in ["hatchback", "sedan", "suv", "luxury"] else "sedan"
+        b_norm = (brand or "").strip().lower()
+        m_norm = (model or "").strip().lower()
+
+        # Clean model string: remove common generic words like 'sedan', 'car', 'facelift'
+        m_tokens = set(re.findall(r"[a-z0-9]+", m_norm))
 
         if self._catalog_df is not None and not self._catalog_df.empty:
-            b_norm = (brand or "").strip().lower()
-            m_norm = (model or "").strip().lower()
-
-            # Priority 1: Exact / substring match on both brand and model
+            # Priority 1: Brand AND Model Match with strict model token similarity
             if b_norm and m_norm:
-                matches = self._catalog_df[
+                brand_subset = self._catalog_df[
                     self._catalog_df["brand"].str.lower().str.contains(b_norm, regex=False)
-                    & self._catalog_df["model"].str.lower().str.contains(m_norm, regex=False)
+                    | self._catalog_df["brand"].apply(lambda b: b.lower() in b_norm)
                 ]
-                if not matches.empty:
-                    row = matches.iloc[0]
-                    return {
-                        "brand": row["brand"],
-                        "model": row["model"],
-                        "body_segment": str(row["body_segment"]).lower(),
-                        "brand_tier": row["brand_tier"],
-                        "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
-                        "oem_parts_index": float(row["oem_parts_index"]),
-                        "labor_rate_index": float(row["labor_rate_index"]),
-                        "is_exact_catalog_match": True,
-                    }
 
-            # Priority 2: Match by model name
-            if m_norm:
-                matches = self._catalog_df[
-                    self._catalog_df["model"].str.lower().str.contains(m_norm, regex=False)
-                ]
-                if not matches.empty:
-                    row = matches.iloc[0]
-                    return {
-                        "brand": row["brand"],
-                        "model": row["model"],
-                        "body_segment": str(row["body_segment"]).lower(),
-                        "brand_tier": row["brand_tier"],
-                        "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
-                        "oem_parts_index": float(row["oem_parts_index"]),
-                        "labor_rate_index": float(row["labor_rate_index"]),
-                        "is_exact_catalog_match": True,
-                    }
+                for _, row in brand_subset.iterrows():
+                    row_m_lower = str(row["model"]).lower()
+                    row_tokens = set(re.findall(r"[a-z0-9]+", row_m_lower))
 
-            # Priority 3: Match by brand name and segment
-            if b_norm:
-                matches = self._catalog_df[
-                    self._catalog_df["brand"].str.lower().str.contains(b_norm, regex=False)
-                    & (self._catalog_df["body_segment"].str.lower() == clean_seg)
-                ]
-                if not matches.empty:
-                    row = matches.iloc[0]
-                    return {
-                        "brand": row["brand"],
-                        "model": row["model"],
-                        "body_segment": clean_seg,
-                        "brand_tier": row["brand_tier"],
-                        "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
-                        "oem_parts_index": float(row["oem_parts_index"]),
-                        "labor_rate_index": float(row["labor_rate_index"]),
-                        "is_exact_catalog_match": False,
-                    }
+                    # Strict token match or high string similarity
+                    token_overlap = m_tokens.intersection(row_tokens)
+                    sim_ratio = difflib.SequenceMatcher(None, m_norm, row_m_lower).ratio()
 
-        # Fallback profile based on segment
-        defaults = {
-            "hatchback": {"tier": "mass_market", "ex": 6.5, "oem": 1.0, "labor": 1.0, "m": "Hatchback (Standard)"},
-            "sedan": {"tier": "mass_market", "ex": 9.0, "oem": 1.1, "labor": 1.05, "m": "Sedan (Standard)"},
-            "suv": {"tier": "mid_market", "ex": 12.5, "oem": 1.45, "labor": 1.30, "m": "SUV (Standard)"},
-            "luxury": {"tier": "luxury", "ex": 65.0, "oem": 3.8, "labor": 3.0, "m": "Luxury (Executive)"},
+                    if (token_overlap and any(len(t) >= 3 for t in token_overlap)) or sim_ratio >= 0.82:
+                        return {
+                            "brand": row["brand"],
+                            "model": row["model"],
+                            "body_segment": str(row["body_segment"]).lower(),
+                            "brand_tier": row["brand_tier"],
+                            "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
+                            "oem_parts_index": float(row["oem_parts_index"]),
+                            "labor_rate_index": float(row["labor_rate_index"]),
+                            "is_exact_catalog_match": True,
+                            "matched_display": f"{row['brand']} {row['model']}",
+                        }
+
+            # Priority 2: Global Model Name match across all brands (e.g. user gave 'Civic' without brand)
+            if m_norm and len(m_norm) >= 3:
+                for _, row in self._catalog_df.iterrows():
+                    row_m_lower = str(row["model"]).lower()
+                    row_tokens = set(re.findall(r"[a-z0-9]+", row_m_lower))
+                    token_overlap = m_tokens.intersection(row_tokens)
+                    sim_ratio = difflib.SequenceMatcher(None, m_norm, row_m_lower).ratio()
+
+                    if (token_overlap and any(len(t) >= 4 for t in token_overlap)) or sim_ratio >= 0.85:
+                        return {
+                            "brand": row["brand"],
+                            "model": row["model"],
+                            "body_segment": str(row["body_segment"]).lower(),
+                            "brand_tier": row["brand_tier"],
+                            "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
+                            "oem_parts_index": float(row["oem_parts_index"]),
+                            "labor_rate_index": float(row["labor_rate_index"]),
+                            "is_exact_catalog_match": True,
+                            "matched_display": f"{row['brand']} {row['model']}",
+                        }
+
+        # Priority 3: Model is genuinely absent from catalog -> DYNAMIC MARKET PROFILE
+        # Calibrates by brand tier, body segment, and estimated ex-showroom price
+        segment_defaults = {
+            "hatchback": {"ex": 6.5, "oem": 1.0, "labor": 1.0, "tier": "mass_market"},
+            "sedan": {"ex": 11.5, "oem": 1.20, "labor": 1.15, "tier": "mid_market"},
+            "suv": {"ex": 14.5, "oem": 1.35, "labor": 1.25, "tier": "mid_market"},
+            "luxury": {"ex": 75.0, "oem": 3.20, "labor": 2.50, "tier": "luxury"},
         }
-        d = defaults.get(clean_seg, defaults["sedan"])
+        sdef = segment_defaults.get(clean_seg, segment_defaults["sedan"])
+
+        # Determine price with sensible segment clamping
+        segment_bounds = {
+            "hatchback": (5.0, 16.0),
+            "sedan": (8.0, 35.0),
+            "suv": (10.0, 65.0),
+            "luxury": (45.0, 150.0),
+        }
+        p_min, p_max = segment_bounds.get(clean_seg, (8.0, 35.0))
+        if estimated_ex_showroom_lakhs and estimated_ex_showroom_lakhs > 1.0:
+            ex_price = max(p_min, min(p_max, float(estimated_ex_showroom_lakhs)))
+        else:
+            ex_price = float(sdef["ex"])
+
+        # Determine tier
+        luxury_brands = {"mercedes", "mercedes-benz", "bmw", "audi", "porsche", "volvo", "land rover", "jaguar", "lexus", "ferrari", "lamborghini"}
+        is_luxury_brand = any(lb in b_norm for lb in luxury_brands)
+
+        if is_luxury_brand or clean_seg == "luxury" or brand_tier == "luxury" or ex_price >= 45.0:
+            effective_tier = "luxury"
+            clean_seg = "luxury" if clean_seg != "suv" else "suv"
+            oem_calc = min(3.80, max(2.50, round(0.015 * ex_price + 1.80, 2)))
+            labor_calc = min(3.00, max(2.00, round(0.012 * ex_price + 1.50, 2)))
+        elif brand_tier == "premium_mass" or ex_price >= 20.0:
+            effective_tier = "premium_mass"
+            oem_calc = min(2.00, max(1.30, round(0.020 * ex_price + 0.90, 2)))
+            labor_calc = min(1.70, max(1.15, round(0.015 * ex_price + 0.85, 2)))
+        else:
+            effective_tier = sdef["tier"]
+            oem_calc = min(1.40, max(0.90, round(0.020 * ex_price + 0.75, 2)))
+            labor_calc = min(1.30, max(0.85, round(0.015 * ex_price + 0.75, 2)))
+
+        brand_display = brand.strip() if brand else "Indian Market"
+        model_display = model.strip() if model else f"{clean_seg.capitalize()} Vehicle"
+
         return {
-            "brand": brand or "Indian Market Vehicle",
-            "model": model or d["m"],
+            "brand": brand_display,
+            "model": model_display,
             "body_segment": clean_seg,
-            "brand_tier": d["tier"],
-            "ex_showroom_lakhs": d["ex"],
-            "oem_parts_index": d["oem"],
-            "labor_rate_index": d["labor"],
+            "brand_tier": effective_tier,
+            "ex_showroom_lakhs": round(ex_price, 1),
+            "oem_parts_index": min(6.5, oem_calc),
+            "labor_rate_index": min(4.5, labor_calc),
             "is_exact_catalog_match": False,
+            "matched_display": f"{brand_display} {model_display} (Dynamic Market Profile)",
         }
 
     def calculate_repair_cost(
@@ -269,11 +309,14 @@ class RepairCostService:
         model: Optional[str] = None,
         class_probabilities: Optional[Dict[str, float]] = None,
         damage_probability: Optional[float] = None,
+        damaged_panel_count: Optional[int] = None,
+        estimated_ex_showroom_lakhs: Optional[float] = None,
+        brand_tier: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Authoritative calculation of comparative repair cost estimates.
-        Uses trained Indian Car ML Model when available, with automatic
-        fallback to calibrated segment baseline matrix.
+        Uses panel-aware trained Indian Car ML Model when available, with
+        automatic fallback to calibrated segment baseline matrix.
         """
         sev = str(severity).strip().lower()
         cat = str(vehicle_category).strip().lower()
@@ -293,8 +336,14 @@ class RepairCostService:
         if cat == "auto" or not cat:
             cat = "sedan"
 
-        # Match vehicle in Indian Cars Catalog
-        vehicle_meta = self._match_catalog_vehicle(brand, model, fallback_segment=cat)
+        # Match vehicle in Indian Cars Catalog or construct Dynamic Market Profile
+        vehicle_meta = self._match_catalog_vehicle(
+            brand=brand,
+            model=model,
+            fallback_segment=cat,
+            estimated_ex_showroom_lakhs=estimated_ex_showroom_lakhs,
+            brand_tier=brand_tier,
+        )
         matched_segment = vehicle_meta["body_segment"]
 
         # Parse probabilities
@@ -305,8 +354,14 @@ class RepairCostService:
         p_severe = float(probs.get("severe", 1.0 if sev == "severe" else 0.0))
         d_prob = float(damage_probability if damage_probability is not None else (p_minor + p_moderate + p_severe))
 
+        # Panel count resolution
+        if damaged_panel_count is not None:
+            panel_count = max(0, min(8, int(damaged_panel_count)))
+        else:
+            default_panels = {"undamaged": 0, "minor": 1, "moderate": 3, "severe": 5}
+            panel_count = default_panels.get(sev, 1)
+
         currency = self._matrix.get("currency", "INR")
-        categories = self.get_supported_categories()
         cat_info = categories.get(matched_segment, categories.get("sedan", {"multiplier": 1.25}))
         mult = float(cat_info.get("multiplier", 1.25))
 
@@ -315,13 +370,13 @@ class RepairCostService:
             try:
                 feature_row = pd.DataFrame([{
                     "brand": vehicle_meta["brand"],
-                    "model": vehicle_meta["model"],
                     "body_segment": matched_segment,
                     "brand_tier": vehicle_meta["brand_tier"],
                     "ex_showroom_lakhs": vehicle_meta["ex_showroom_lakhs"],
                     "oem_parts_index": vehicle_meta["oem_parts_index"],
                     "labor_rate_index": vehicle_meta["labor_rate_index"],
                     "severity": sev,
+                    "damaged_panel_count": panel_count,
                     "prob_undamaged": p_undamaged,
                     "prob_minor": p_minor,
                     "prob_moderate": p_moderate,
@@ -349,20 +404,38 @@ class RepairCostService:
                     local_labor = 0
                 else:
                     auth_fee = max(1200, raw_auth_fee)
-                    auth_parts = max(1500, raw_auth_parts)
-                    auth_labor = max(2000, raw_auth_labor)
+                    auth_parts = max(1800, raw_auth_parts)
+                    auth_labor = max(2200, raw_auth_labor)
                     local_fee = max(400, raw_local_fee)
-                    local_parts = max(800, raw_local_parts)
-                    local_labor = max(1200, raw_local_labor)
+                    local_parts = max(900, raw_local_parts)
+                    local_labor = max(1300, raw_local_labor)
 
                 auth_total = auth_fee + auth_parts + auth_labor
                 local_total = local_fee + local_parts + local_labor
 
-                # Ensure authorized total is strictly greater than multibrand total
-                if local_total >= auth_total:
-                    local_total = int(round(auth_total * 0.65))
-                    local_parts = int(round(auth_parts * 0.55))
-                    local_labor = int(round(auth_labor * 0.60))
+                # Insurance total loss cap: moderate repair <= 25% of vehicle value, severe repair <= 45% of vehicle value
+                ex_showroom_inr = vehicle_meta["ex_showroom_lakhs"] * 100000
+                if sev == "moderate":
+                    max_auth = int(round(min(350000 if matched_segment == "luxury" else 160000, ex_showroom_inr * 0.25)))
+                    if auth_total > max_auth:
+                        scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                        auth_parts = int(round(auth_parts * scale_down))
+                        auth_labor = int(round(auth_labor * scale_down))
+                        auth_total = auth_fee + auth_parts + auth_labor
+                elif sev == "severe":
+                    max_auth = int(round(min(850000 if matched_segment == "luxury" else 450000, ex_showroom_inr * 0.45)))
+                    if auth_total > max_auth:
+                        scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                        auth_parts = int(round(auth_parts * scale_down))
+                        auth_labor = int(round(auth_labor * scale_down))
+                        auth_total = auth_fee + auth_parts + auth_labor
+
+                # Ensure authorized total is strictly greater than multibrand total (multibrand stays 40%-55% lower)
+                if local_total >= auth_total or local_total > int(round(auth_total * 0.60)):
+                    local_parts = int(round(auth_parts * 0.48))
+                    local_labor = int(round(auth_labor * 0.52))
+                    local_fee = int(round(auth_fee * 0.40))
+                    local_total = local_fee + local_parts + local_labor
 
                 turnaround = {"undamaged": (1, 1), "minor": (2, 1), "moderate": (5, 3), "severe": (14, 8)}
                 auth_days, local_days = turnaround.get(sev, (3, 2))
@@ -374,8 +447,8 @@ class RepairCostService:
                 estimate_type = "repair_estimate" if is_repair_required else "inspection_only"
                 comparison_label = "Potential Repair Savings" if is_repair_required else "Inspection Fee Difference"
                 summary_notes = (
-                    f"Baseline algorithmic repair estimate predicted by trained Indian Car ML Model calibrated for {vehicle_meta['brand']} {vehicle_meta['model']} "
-                    f"({matched_segment.upper()}, ₹{vehicle_meta['ex_showroom_lakhs']}L ex-showroom) based on classified {sev} severity."
+                    f"Baseline algorithmic repair estimate predicted by trained Indian Car ML Model calibrated for {vehicle_meta['matched_display']} "
+                    f"({matched_segment.upper()}, ₹{vehicle_meta['ex_showroom_lakhs']}L ex-showroom, {panel_count} damaged panel(s)) based on classified {sev} severity."
                     if is_repair_required
                     else "No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0)."
                 )
@@ -392,6 +465,7 @@ class RepairCostService:
                     "estimate_type": estimate_type,
                     "comparison_label": comparison_label,
                     "summary_notes": summary_notes,
+                    "damaged_panel_count": panel_count,
                     "authorized": {
                         "provider_name": "Authorized Dealership & Service Center",
                         "inspection_fee": auth_fee,
@@ -413,12 +487,12 @@ class RepairCostService:
                     "savings_amount": savings_amount,
                     "savings_percentage": savings_percentage,
                     "pricing_engine": "trained_indian_car_ml_model",
-                    "matched_catalog_vehicle": f"{vehicle_meta['brand']} {vehicle_meta['model']}",
+                    "matched_catalog_vehicle": vehicle_meta["matched_display"],
                     "ex_showroom_lakhs": vehicle_meta["ex_showroom_lakhs"],
                     "brand_tier": vehicle_meta["brand_tier"],
                     "model_metrics": {
-                        "r2_score": metrics.get("r2_score", 0.999),
-                        "mae_inr": metrics.get("mae_inr", 860.0),
+                        "r2_score": metrics.get("r2_score", 0.997),
+                        "mae_inr": metrics.get("mae_inr", 4771.0),
                     },
                     "estimate_disclaimer": ESTIMATE_DISCLAIMER,
                     "is_authoritative_calculation": True,
@@ -443,14 +517,31 @@ class RepairCostService:
             local_labor = 0
             local_total = local_fee
         else:
+            panel_scale = 1.0 + 0.25 * max(0, panel_count - 1)
             auth_fee = int(round(auth_base["inspection_fee"] * mult))
-            auth_parts = int(round(auth_base["parts_cost"] * mult))
-            auth_labor = int(round(auth_base["labor_cost"] * mult))
+            auth_parts = int(round(auth_base["parts_cost"] * mult * panel_scale))
+            auth_labor = int(round(auth_base["labor_cost"] * mult * panel_scale))
             auth_total = auth_fee + auth_parts + auth_labor
 
-            local_fee = int(round(local_base["inspection_fee"] * mult))
-            local_parts = int(round(local_base["parts_cost"] * mult))
-            local_labor = int(round(local_base["labor_cost"] * mult))
+            ex_showroom_inr = vehicle_meta["ex_showroom_lakhs"] * 100000
+            if sev == "moderate":
+                max_auth = int(round(min(350000 if matched_segment == "luxury" else 160000, ex_showroom_inr * 0.25)))
+                if auth_total > max_auth:
+                    scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                    auth_parts = int(round(auth_parts * scale_down))
+                    auth_labor = int(round(auth_labor * scale_down))
+                    auth_total = auth_fee + auth_parts + auth_labor
+            elif sev == "severe":
+                max_auth = int(round(min(850000 if matched_segment == "luxury" else 450000, ex_showroom_inr * 0.45)))
+                if auth_total > max_auth:
+                    scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                    auth_parts = int(round(auth_parts * scale_down))
+                    auth_labor = int(round(auth_labor * scale_down))
+                    auth_total = auth_fee + auth_parts + auth_labor
+
+            local_fee = int(round(auth_fee * 0.40))
+            local_parts = int(round(auth_parts * 0.48))
+            local_labor = int(round(auth_labor * 0.52))
             local_total = local_fee + local_parts + local_labor
 
         savings_amount = max(0, auth_total - local_total)
@@ -475,6 +566,7 @@ class RepairCostService:
             "estimate_type": estimate_type,
             "comparison_label": comparison_label,
             "summary_notes": summary_notes,
+            "damaged_panel_count": panel_count,
             "authorized": {
                 "provider_name": "Authorized Dealership & Service Center",
                 "inspection_fee": auth_fee,
@@ -496,7 +588,7 @@ class RepairCostService:
             "savings_amount": savings_amount,
             "savings_percentage": savings_percentage,
             "pricing_engine": "baseline_cost_matrix",
-            "matched_catalog_vehicle": f"{vehicle_meta['brand']} {vehicle_meta['model']}",
+            "matched_catalog_vehicle": vehicle_meta["matched_display"],
             "ex_showroom_lakhs": vehicle_meta["ex_showroom_lakhs"],
             "brand_tier": vehicle_meta["brand_tier"],
             "model_metrics": {"r2_score": 1.0, "mae_inr": 0.0},

@@ -1,105 +1,182 @@
 brand,model,body_segment,ex_showroom_lakhs,brand_tier,oem_parts_index,labor_rate_index
+Maruti Suzuki,Alto 800,hatchback,3.5,mass_market,0.8,0.8
 Maruti Suzuki,Alto K10,hatchback,4.0,mass_market,0.85,0.85
-Maruti Suzuki,WagonR,hatchback,5.5,mass_market,0.90,0.88
-Maruti Suzuki,Swift,hatchback,6.5,mass_market,1.00,1.00
-Maruti Suzuki,Baleno,hatchback,6.7,mass_market,1.02,1.00
+Maruti Suzuki,S-Presso,hatchback,4.3,mass_market,0.86,0.84
+Maruti Suzuki,Celerio,hatchback,5.4,mass_market,0.88,0.85
+Maruti Suzuki,WagonR,hatchback,5.5,mass_market,0.9,0.88
 Maruti Suzuki,Ignis,hatchback,5.8,mass_market,0.95,0.95
-Maruti Suzuki,Dzire,sedan,6.6,mass_market,1.00,1.00
-Maruti Suzuki,Ciaz,sedan,9.4,mass_market,1.15,1.10
+Maruti Suzuki,Swift,hatchback,6.5,mass_market,1.0,1.0
+Maruti Suzuki,Baleno,hatchback,6.7,mass_market,1.02,1.0
+Maruti Suzuki,Dzire,sedan,6.6,mass_market,1.0,1.0
+Maruti Suzuki,Ciaz,sedan,9.4,mass_market,1.15,1.1
 Maruti Suzuki,Fronx,suv,7.5,mass_market,1.08,1.05
-Maruti Suzuki,Brezza,suv,8.4,mass_market,1.18,1.10
-Maruti Suzuki,Ertiga,suv,8.7,mass_market,1.15,1.08
+Maruti Suzuki,Brezza,suv,8.4,mass_market,1.18,1.1
+Maruti Suzuki,Ertiga,suv,8.7,mass_market,1.12,1.08
 Maruti Suzuki,XL6,suv,11.6,mass_market,1.25,1.15
-Maruti Suzuki,Grand Vitara,suv,11.0,mid_market,1.35,1.20
-Maruti Suzuki,Jimny,suv,12.7,mid_market,1.38,1.22
-Hyundai,Grand i10 Nios,hatchback,5.9,mass_market,0.98,0.98
-Hyundai,i20,hatchback,7.0,mass_market,1.12,1.08
-Hyundai,Aura,sedan,6.5,mass_market,1.02,1.00
-Hyundai,Verna,sedan,11.0,mid_market,1.35,1.25
-Hyundai,Exter,suv,6.1,mass_market,1.05,1.02
-Hyundai,Venue,suv,7.9,mass_market,1.20,1.15
-Hyundai,Creta,suv,11.0,mid_market,1.45,1.30
-Hyundai,Alcazar,suv,16.8,mid_market,1.60,1.40
-Hyundai,Tucson,suv,29.0,premium,2.20,1.80
-Kia,Sonet,suv,8.0,mass_market,1.22,1.15
-Kia,Seltos,suv,10.9,mid_market,1.45,1.30
-Kia,Carens,suv,10.5,mid_market,1.35,1.25
-Kia,Carnival,suv,63.9,premium,2.80,2.10
-Kia,EV6,luxury,60.9,luxury,3.20,2.50
-Tata,Tiago,hatchback,5.6,mass_market,0.92,0.90
-Tata,Altroz,hatchback,6.6,mass_market,1.05,1.02
+Maruti Suzuki,Jimny,suv,12.7,mass_market,1.3,1.2
+Maruti Suzuki,S-Cross,suv,9.5,mass_market,1.18,1.12
+Maruti Suzuki,Grand Vitara,suv,11.0,mass_market,1.25,1.15
+Maruti Suzuki,Invicto,suv,25.2,premium_mass,1.95,1.65
+Maruti Suzuki,Eeco,suv,5.3,mass_market,0.85,0.82
+Hyundai,Santro,hatchback,4.9,mass_market,0.9,0.88
+Hyundai,i10,hatchback,5.2,mass_market,0.92,0.9
+Hyundai,Grand i10 Nios,hatchback,5.9,mass_market,0.95,0.95
+Hyundai,i20,hatchback,7.0,mid_market,1.05,1.02
+Hyundai,i20 Active,hatchback,7.8,mid_market,1.1,1.05
+Hyundai,Aura,sedan,6.5,mass_market,1.0,0.98
+Hyundai,Verna,sedan,11.0,mid_market,1.22,1.15
+Hyundai,Elantra,sedan,18.5,mid_market,1.55,1.35
+Hyundai,Exter,suv,6.1,mass_market,1.02,1.0
+Hyundai,Venue,suv,7.9,mid_market,1.15,1.1
+Hyundai,Creta,suv,11.0,mid_market,1.25,1.2
+Hyundai,Alcazar,suv,16.8,mid_market,1.45,1.3
+Hyundai,Tucson,suv,29.0,premium_mass,2.1,1.7
+Hyundai,Santa Fe,suv,31.0,premium_mass,2.2,1.75
+Hyundai,Kona EV,suv,23.8,mid_market,1.8,1.5
+Hyundai,Ioniq 5,suv,46.0,premium_mass,2.8,2.2
+Honda,Brio,hatchback,5.0,mass_market,0.95,0.92
+Honda,Jazz,hatchback,8.0,mid_market,1.08,1.02
+Honda,WR-V,suv,9.2,mid_market,1.15,1.08
+Honda,Amaze,sedan,7.2,mass_market,1.02,0.98
+Honda,City,sedan,12.1,mid_market,1.25,1.15
+Honda,Civic,sedan,20.5,mid_market,1.65,1.4
+Honda,Accord,sedan,44.0,premium_mass,2.6,2.0
+Honda,Elevate,suv,11.7,mid_market,1.24,1.15
+Honda,CR-V,suv,28.3,premium_mass,2.1,1.65
+Tata,Nano,hatchback,2.5,mass_market,0.75,0.75
+Tata,Indica,hatchback,4.5,mass_market,0.85,0.85
+Tata,Bolt,hatchback,5.5,mass_market,0.92,0.9
+Tata,Tiago,hatchback,5.6,mass_market,0.95,0.92
+Tata,Tiago EV,hatchback,8.0,mass_market,1.05,1.0
+Tata,Altroz,hatchback,6.6,mass_market,1.02,0.98
 Tata,Tigor,sedan,6.3,mass_market,0.98,0.95
-Tata,Punch,suv,6.1,mass_market,1.05,1.00
-Tata,Nexon,suv,8.0,mass_market,1.25,1.18
-Tata,Curvv,suv,10.0,mid_market,1.38,1.25
-Tata,Harrier,suv,15.5,mid_market,1.75,1.45
-Tata,Safari,suv,16.2,mid_market,1.85,1.50
-Mahindra,Bolero,suv,9.9,mass_market,1.05,1.00
-Mahindra,Bolero Neo,suv,9.9,mass_market,1.10,1.05
-Mahindra,XUV 3XO,suv,7.5,mass_market,1.22,1.15
-Mahindra,Thar,suv,11.3,mid_market,1.45,1.30
-Mahindra,Thar Roxx,suv,13.0,mid_market,1.55,1.35
-Mahindra,Scorpio Classic,suv,13.6,mid_market,1.40,1.25
-Mahindra,Scorpio-N,suv,13.8,mid_market,1.65,1.40
-Mahindra,XUV700,suv,14.0,mid_market,1.75,1.45
-Honda,Amaze,sedan,7.2,mass_market,1.10,1.05
-Honda,City,sedan,12.1,mid_market,1.40,1.28
-Honda,Elevate,suv,11.7,mid_market,1.42,1.28
-Toyota,Glanza,hatchback,6.9,mass_market,1.05,1.02
-Toyota,Urban Cruiser Taisor,suv,7.7,mass_market,1.12,1.08
-Toyota,Urban Cruiser Hyryder,suv,11.1,mid_market,1.40,1.25
-Toyota,Innova Crysta,suv,19.9,premium,1.90,1.55
-Toyota,Innova Hycross,suv,19.8,premium,2.05,1.65
-Toyota,Fortuner,suv,33.4,premium,2.45,1.90
-Toyota,Camry,sedan,46.2,premium,2.80,2.10
-Toyota,Hilux,suv,30.4,premium,2.35,1.85
-Volkswagen,Polo,hatchback,7.0,mid_market,1.30,1.25
-Volkswagen,Virtus,sedan,11.6,mid_market,1.55,1.38
-Volkswagen,Taigun,suv,11.7,mid_market,1.58,1.40
-Volkswagen,Tiguan,suv,35.2,premium,2.65,2.05
-Skoda,Slavia,sedan,11.6,mid_market,1.52,1.35
-Skoda,Kushaq,suv,11.9,mid_market,1.55,1.38
-Skoda,Kodiaq,suv,40.0,premium,2.80,2.15
-Skoda,Superb,sedan,54.0,premium,3.00,2.25
-MG,Comet EV,hatchback,7.0,mass_market,1.05,1.02
-MG,Astor,suv,10.0,mid_market,1.35,1.25
-MG,Hector,suv,14.0,mid_market,1.60,1.40
-MG,Hector Plus,suv,17.3,mid_market,1.68,1.45
-MG,ZS EV,suv,18.9,mid_market,1.80,1.50
-MG,Gloster,suv,38.8,premium,2.70,2.10
+Tata,Zest,sedan,6.5,mass_market,0.98,0.95
+Tata,Punch,suv,6.1,mass_market,1.02,0.98
+Tata,Punch EV,suv,10.0,mass_market,1.15,1.05
+Tata,Nexon,suv,8.1,mass_market,1.18,1.1
+Tata,Nexon EV,suv,14.5,mass_market,1.35,1.2
+Tata,Curvv,suv,10.0,mass_market,1.22,1.15
+Tata,Harrier,suv,15.5,mid_market,1.48,1.32
+Tata,Safari,suv,16.2,mid_market,1.52,1.35
+Tata,Hexa,suv,14.0,mid_market,1.4,1.28
+Mahindra,KUV100,hatchback,6.2,mass_market,0.98,0.95
+Mahindra,XUV300,suv,8.0,mass_market,1.15,1.08
+Mahindra,XUV3XO,suv,7.5,mass_market,1.12,1.05
+Mahindra,XUV400,suv,15.5,mid_market,1.38,1.25
+Mahindra,XUV500,suv,14.5,mid_market,1.42,1.3
+Mahindra,XUV700,suv,14.0,mid_market,1.45,1.3
+Mahindra,Thar,suv,11.3,mass_market,1.25,1.18
+Mahindra,Thar Roxx,suv,13.0,mid_market,1.32,1.22
+Mahindra,Bolero,suv,9.8,mass_market,1.05,1.0
+Mahindra,Bolero Neo,suv,9.9,mass_market,1.08,1.02
+Mahindra,Scorpio Classic,suv,13.6,mass_market,1.28,1.2
+Mahindra,Scorpio-N,suv,13.8,mid_market,1.35,1.25
+Mahindra,Marazzo,suv,14.4,mass_market,1.25,1.18
+Mahindra,Alturas G4,suv,30.7,premium_mass,2.15,1.7
+Toyota,Etios Liva,hatchback,5.8,mass_market,0.95,0.92
+Toyota,Glanza,hatchback,6.9,mass_market,1.02,1.0
+Toyota,Etios,sedan,7.0,mass_market,1.02,0.98
+Toyota,Yaris,sedan,9.2,mid_market,1.18,1.1
+Toyota,Corolla Altis,sedan,16.5,mid_market,1.45,1.3
+Toyota,Camry,sedan,46.2,luxury,2.8,2.2
+Toyota,Rumion,suv,10.4,mass_market,1.15,1.1
+Toyota,Urban Cruiser Hyryder,suv,11.1,mid_market,1.25,1.18
+Toyota,Innova Crysta,suv,19.9,mid_market,1.55,1.38
+Toyota,Innova Hycross,suv,19.8,mid_market,1.58,1.4
+Toyota,Fortuner,suv,33.4,premium_mass,2.25,1.8
+Toyota,Fortuner Legender,suv,43.7,premium_mass,2.5,1.95
+Toyota,Hilux,suv,30.4,premium_mass,2.15,1.75
+Toyota,Vellfire,luxury,122.0,luxury,5.2,3.8
+Toyota,Land Cruiser,luxury,210.0,luxury,6.5,4.5
+Kia,Sonet,suv,8.0,mid_market,1.15,1.1
+Kia,Seltos,suv,10.9,mid_market,1.25,1.18
+Kia,Carens,suv,10.5,mid_market,1.2,1.15
+Kia,Carnival,luxury,63.9,luxury,3.2,2.5
+Kia,EV6,luxury,60.9,luxury,3.1,2.4
+Volkswagen,Polo,hatchback,6.5,mid_market,1.12,1.08
+Volkswagen,Vento,sedan,10.0,mid_market,1.25,1.18
+Volkswagen,Virtus,sedan,11.6,mid_market,1.28,1.2
+Volkswagen,Taigun,suv,11.7,mid_market,1.28,1.2
+Volkswagen,Tiguan,suv,35.2,premium_mass,2.35,1.85
+Volkswagen,Passat,sedan,30.0,premium_mass,2.2,1.8
+Volkswagen,Jetta,sedan,15.0,mid_market,1.45,1.3
+Skoda,Fabia,hatchback,5.5,mid_market,1.08,1.02
+Skoda,Rapid,sedan,8.0,mid_market,1.2,1.15
+Skoda,Slavia,sedan,11.6,mid_market,1.28,1.2
+Skoda,Octavia,sedan,27.4,premium_mass,2.1,1.75
+Skoda,Superb,sedan,54.0,luxury,2.95,2.3
+Skoda,Kushaq,suv,10.9,mid_market,1.25,1.18
+Skoda,Kodiaq,suv,40.0,premium_mass,2.45,1.9
+Ford,Figo,hatchback,5.8,mass_market,0.98,0.95
+Ford,Freestyle,hatchback,6.0,mass_market,1.0,0.98
+Ford,Aspire,sedan,7.2,mass_market,1.02,1.0
+Ford,EcoSport,suv,8.5,mid_market,1.18,1.12
+Ford,Endeavour,suv,34.0,premium_mass,2.3,1.8
 Renault,Kwid,hatchback,4.7,mass_market,0.88,0.85
-Renault,Triber,hatchback,6.0,mass_market,0.95,0.92
-Renault,Kiger,suv,6.0,mass_market,1.05,1.00
-Nissan,Magnite,suv,6.0,mass_market,1.02,0.98
-Nissan,X-Trail,suv,49.9,premium,2.90,2.20
-Jeep,Compass,suv,20.7,premium,2.30,1.85
-Jeep,Meridian,suv,33.8,premium,2.60,2.00
-Jeep,Wrangler,suv,67.6,luxury,3.40,2.60
-Jeep,Grand Cherokee,suv,80.5,luxury,3.80,2.80
-Mercedes-Benz,A-Class,luxury,46.0,luxury,3.20,2.60
-Mercedes-Benz,C-Class,luxury,61.8,luxury,3.85,3.00
-Mercedes-Benz,E-Class,luxury,78.5,luxury,4.50,3.40
-Mercedes-Benz,S-Class,luxury,177.0,luxury,6.20,4.50
-Mercedes-Benz,GLA,luxury,51.8,luxury,3.40,2.70
-Mercedes-Benz,GLC,luxury,76.9,luxury,4.30,3.25
-Mercedes-Benz,GLE,luxury,97.8,luxury,4.90,3.60
-Mercedes-Benz,GLS,luxury,132.0,luxury,5.60,4.00
-BMW,2 Series Gran Coupe,luxury,44.0,luxury,3.15,2.55
-BMW,3 Series,luxury,60.6,luxury,3.80,2.95
-BMW,5 Series,luxury,72.9,luxury,4.40,3.30
-BMW,7 Series,luxury,181.5,luxury,6.30,4.60
-BMW,X1,luxury,49.5,luxury,3.35,2.65
-BMW,X3,luxury,68.5,luxury,4.10,3.15
-BMW,X5,luxury,97.0,luxury,4.85,3.55
-BMW,X7,luxury,130.0,luxury,5.55,3.95
-Audi,A4,luxury,46.0,luxury,3.30,2.60
-Audi,A6,luxury,64.4,luxury,4.00,3.10
-Audi,A8 L,luxury,134.0,luxury,5.80,4.20
-Audi,Q3,luxury,44.2,luxury,3.25,2.55
-Audi,Q5,luxury,65.5,luxury,4.05,3.15
-Audi,Q7,luxury,88.6,luxury,4.75,3.50
-Audi,Q8,luxury,110.0,luxury,5.20,3.80
-Volvo,XC40 Recharge,luxury,54.9,luxury,3.30,2.60
-Volvo,XC60,luxury,69.9,luxury,4.10,3.15
+Renault,Triber,suv,6.0,mass_market,0.98,0.95
+Renault,Kiger,suv,6.0,mass_market,1.0,0.98
+Renault,Duster,suv,9.8,mid_market,1.18,1.12
+Nissan,Micra,hatchback,5.5,mass_market,0.95,0.92
+Nissan,Sunny,sedan,7.5,mass_market,1.05,1.0
+Nissan,Magnite,suv,6.0,mass_market,1.0,0.98
+Nissan,Kicks,suv,9.5,mid_market,1.18,1.12
+MG,Comet EV,hatchback,7.0,mass_market,0.98,0.95
+MG,Astor,suv,10.0,mid_market,1.22,1.15
+MG,Hector,suv,14.0,mid_market,1.38,1.28
+MG,ZS EV,suv,18.9,mid_market,1.55,1.35
+MG,Windsor EV,suv,13.5,mid_market,1.3,1.2
+MG,Gloster,suv,38.8,premium_mass,2.4,1.85
+Jeep,Compass,suv,18.9,premium_mass,1.65,1.45
+Jeep,Meridian,suv,24.9,premium_mass,1.95,1.65
+Jeep,Wrangler,suv,67.6,luxury,3.4,2.6
+Jeep,Grand Cherokee,suv,80.5,luxury,3.8,2.8
+Citroen,C3,hatchback,6.1,mass_market,0.98,0.95
+Citroen,C3 Aircross,suv,8.5,mass_market,1.12,1.05
+Citroen,Basalt,sedan,8.0,mass_market,1.1,1.05
+Citroen,C5 Aircross,suv,39.9,premium_mass,2.45,1.9
+BYD,Atto 3,suv,25.0,premium_mass,1.85,1.55
+BYD,Seal,sedan,41.0,luxury,2.65,2.1
+BYD,e6,suv,29.1,premium_mass,1.95,1.6
+Chevrolet,Beat,hatchback,4.5,mass_market,0.88,0.85
+Chevrolet,Sail,sedan,6.0,mass_market,0.98,0.95
+Chevrolet,Cruze,sedan,14.0,mid_market,1.4,1.25
+Chevrolet,Tavera,suv,8.5,mass_market,1.05,1.0
+Fiat,Punto,hatchback,5.5,mass_market,0.95,0.92
+Fiat,Linea,sedan,8.0,mass_market,1.1,1.05
+Mercedes-Benz,A-Class,sedan,46.0,luxury,3.1,2.5
+Mercedes-Benz,C-Class,sedan,61.8,luxury,3.8,3.0
+Mercedes-Benz,E-Class,sedan,76.0,luxury,4.5,3.4
+Mercedes-Benz,S-Class,sedan,177.0,luxury,6.2,4.2
+Mercedes-Benz,GLA,suv,51.7,luxury,3.3,2.65
+Mercedes-Benz,GLC,suv,75.9,luxury,4.3,3.3
+Mercedes-Benz,GLE,suv,97.8,luxury,4.85,3.65
+Mercedes-Benz,GLS,suv,132.0,luxury,5.5,4.1
+BMW,3 Series,sedan,72.9,luxury,4.2,3.2
+BMW,5 Series,sedan,72.9,luxury,4.4,3.3
+BMW,7 Series,sedan,181.5,luxury,6.2,4.2
+BMW,X1,suv,49.5,luxury,3.2,2.6
+BMW,X3,suv,72.5,luxury,4.1,3.2
+BMW,X5,suv,97.0,luxury,4.8,3.6
+BMW,X7,suv,130.0,luxury,5.4,4.0
+Audi,A4,sedan,46.0,luxury,3.1,2.5
+Audi,A6,sedan,64.4,luxury,3.9,3.05
+Audi,Q3,suv,43.8,luxury,3.0,2.45
+Audi,Q5,suv,65.5,luxury,4.0,3.1
+Audi,Q7,suv,88.7,luxury,4.6,3.5
+Volvo,XC40,luxury,46.0,luxury,3.0,2.4
+Volvo,XC40 Recharge,luxury,54.9,luxury,3.3,2.6
+Volvo,XC60,luxury,69.9,luxury,4.1,3.15
 Volvo,XC90,luxury,101.0,luxury,4.95,3.65
-Volvo,S90,luxury,68.2,luxury,4.05,3.10
+Volvo,S90,luxury,68.2,luxury,4.05,3.1
+Land Rover,Range Rover Evoque,luxury,67.9,luxury,4.1,3.15
+Land Rover,Range Rover Velar,luxury,87.9,luxury,4.65,3.5
+Land Rover,Defender,luxury,97.0,luxury,4.9,3.7
+Land Rover,Discovery Sport,luxury,67.9,luxury,4.0,3.1
+Jaguar,XE,sedan,48.5,luxury,3.3,2.6
+Jaguar,XF,sedan,71.6,luxury,4.2,3.2
+Jaguar,F-Pace,luxury,72.9,luxury,4.25,3.25
+Porsche,Macan,luxury,96.0,luxury,5.1,3.9
+Porsche,Cayenne,luxury,142.0,luxury,6.0,4.5
+Lexus,ES,luxury,63.1,luxury,3.8,2.95
+Lexus,NX,luxury,67.4,luxury,3.95,3.05
+Lexus,RX,luxury,95.8,luxury,4.75,3.55

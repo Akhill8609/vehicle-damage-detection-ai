@@ -287,7 +287,7 @@ class ReportGenerationService:
             [Paragraph("<b>Classified Severity:</b>", body_style), Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style)],
             [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> ({rule_desc})", body_style)],
             [Paragraph("<b>Inference Latency:</b>", body_style), Paragraph(f"<b>{latency:.1f} ms</b>", body_style)],
-            [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 (224×224 RGB)", body_style)],
+            [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 Multi-Crop (5 Views)", body_style)],
         ]
         diag_table = Table(diag_data, colWidths=[120, 160])
         diag_table.setStyle(
@@ -313,6 +313,40 @@ class ReportGenerationService:
             ])
         )
         elements.append(side_table)
+        elements.append(Spacer(1, 8))
+
+        # Visual Exterior Inspection & Damaged Panels
+        panels = data.get("damaged_panels") or []
+        obs = data.get("damage_observations") or ("All visible exterior panels intact." if severity == "undamaged" else "Localized exterior panel damage.")
+        dec_source = "Hybrid CNN + VLM Ensemble" if "hybrid" in str(data.get("decision_source", "")).lower() else "Local MobileNetV2 Multi-Crop"
+        panels_text = ", ".join([p.replace("_", " ").title() for p in panels]) if panels else ("None (Pristine Intact)" if severity == "undamaged" else "Surface Panel Damage")
+
+        panel_box = [
+            [
+                Paragraph("<b>Ensemble Provenance:</b>", body_style),
+                Paragraph(dec_source, body_style),
+            ],
+            [
+                Paragraph("<b>Damaged Panels:</b>", body_style),
+                Paragraph(f"<b>{panels_text}</b>", body_style),
+            ],
+            [
+                Paragraph("<b>Visual Observations:</b>", body_style),
+                Paragraph(str(obs), body_style),
+            ],
+        ]
+        p_table = Table(panel_box, colWidths=[130, 374])
+        p_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(p_table)
         elements.append(Spacer(1, 8))
 
         # 4. Canonical 4-Tier Probability Distribution Table

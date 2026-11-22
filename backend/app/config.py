@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_FALLBACK_MODELS: str = "gemini-3.6-flash,gemini-3.8-flash"
-    VISION_TIMEOUT_SECONDS: float = 12.0
+    VISION_TIMEOUT_SECONDS: float = 15.0
 
     model_config = SettingsConfigDict(
         env_file=[str(BASE_DIR / ".env"), ".env"],

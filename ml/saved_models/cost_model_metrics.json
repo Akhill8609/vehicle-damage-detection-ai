@@ -1,32 +1,28 @@
 {
-  "r2_score": 0.9992,
-  "r2_dealership": 0.9992,
-  "r2_multibrand": 0.9992,
-  "mae_inr": 860.55,
-  "mae_dealership": 1101.67,
-  "mae_multibrand": 619.42,
-  "rmse_inr": 2814.97,
-  "train_samples": 6656,
-  "test_samples": 1664,
-  "catalog_vehicle_count": 104,
-  "algorithm": "RandomForestRegressor (MultiOutput, 100 Trees)",
-  "features": {
-    "categorical": [
-      "brand",
-      "model",
-      "body_segment",
-      "brand_tier",
-      "severity"
-    ],
-    "numeric": [
-      "ex_showroom_lakhs",
-      "oem_parts_index",
-      "labor_rate_index",
-      "prob_undamaged",
-      "prob_minor",
-      "prob_moderate",
-      "prob_severe",
-      "damage_probability"
-    ]
-  }
+  "r2_score": 0.9993,
+  "mae_inr": 545.27,
+  "dealership_r2": 0.9997,
+  "dealership_mae_inr": 470.9,
+  "multibrand_r2": 0.999,
+  "multibrand_mae_inr": 619.65,
+  "test_samples_count": 1666,
+  "catalog_vehicles_count": 181,
+  "total_dataset_rows": 8326,
+  "features": [
+    "brand",
+    "body_segment",
+    "brand_tier",
+    "severity",
+    "ex_showroom_lakhs",
+    "oem_parts_index",
+    "labor_rate_index",
+    "damaged_panel_count",
+    "prob_undamaged",
+    "prob_minor",
+    "prob_moderate",
+    "prob_severe",
+    "damage_probability"
+  ],
+  "pricing_engine": "trained_indian_car_ml_model",
+  "algorithm": "RandomForestRegressor (MultiOutput, 100 Trees, Panel-Aware)"
 }

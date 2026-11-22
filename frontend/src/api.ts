@@ -23,7 +23,7 @@ export const isNonVehicleError = (
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 25000,
 });
 
 export const fetchBackendHealth = async (): Promise<BackendHealth> => {

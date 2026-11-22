@@ -68,8 +68,16 @@ export interface VehicleVerificationResult {
   brand?: string;
   model?: string;
   body_segment?: VehicleCategory;
+  brand_tier?: string;
+  estimated_ex_showroom_lakhs?: number;
   registration_plate?: string | null;
   identification_source?: string;
+  is_damaged?: boolean;
+  visual_severity?: SeverityClass;
+  visual_severity_confidence?: number;
+  damaged_panels?: string[];
+  damage_observations?: string;
+  decision_source?: string;
 }
 
 export interface NonVehicleErrorDetail {
@@ -87,12 +95,30 @@ export interface InferenceResponse {
   success: boolean;
   filename: string;
   predicted_class: SeverityClass;
+  overall_severity?: SeverityClass;
   confidence: number;
+  decision_source?: string;
+  fusion_rationale?: string;
   class_probabilities: Record<SeverityClass, number>;
   inference_time_ms: number;
   target_architecture: string;
   is_trained_inference: boolean;
   vehicle_verification?: VehicleVerificationResult;
+  visual_inspection?: {
+    is_damaged: boolean;
+    visual_severity: SeverityClass;
+    visual_severity_confidence: number;
+    damaged_panels: string[];
+    damage_observations: string;
+  };
+  cnn_raw_prediction?: {
+    predicted_class: SeverityClass;
+    raw_top_class?: string;
+    confidence: number;
+    damage_probability?: number;
+    decision_rule?: string;
+    crop_count?: number;
+  };
 }
 
 export interface AssessmentResponse extends InferenceResponse {
@@ -117,6 +143,12 @@ export interface AssessmentResponse extends InferenceResponse {
   pricing_engine?: string;
   damage_probability?: number;
   decision_rule?: string;
+  damaged_panels?: string[];
+  damage_observations?: string;
+  visual_severity?: SeverityClass;
+  decision_source?: string;
+  fusion_rationale?: string;
+  damaged_panel_count?: number;
 }
 
 export interface BenchmarkMetrics {

@@ -59,6 +59,10 @@ def init_db():
                     ("pricing_engine", "VARCHAR(64) DEFAULT 'trained_indian_car_ml_model'"),
                     ("damage_probability", "FLOAT"),
                     ("decision_rule", "VARCHAR(64) DEFAULT 'direct_argmax'"),
+                    ("damaged_panels_json", "JSON"),
+                    ("damage_observations", "VARCHAR(512)"),
+                    ("visual_severity", "VARCHAR(32)"),
+                    ("decision_source", "VARCHAR(64) DEFAULT 'hybrid_cnn_vlm_ensemble'"),
                 ]
 
                 for col_name, col_type in new_columns:

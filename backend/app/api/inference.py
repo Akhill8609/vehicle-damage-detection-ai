@@ -2,7 +2,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
@@ -25,13 +25,117 @@ from app.services.vehicle_identifier_service import vehicle_identifier_service
 
 router = APIRouter(tags=["Inference"])
 
+SEVERITY_ORDER: List[str] = ["undamaged", "minor", "moderate", "severe"]
+
+
+def fuse_severity(cnn_result: Dict[str, Any], vision_result: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Ensemble fusion of Stage 2 Local MobileNetV2 Multi-Crop CNN and Stage 1 High-Resolution Vision.
+    Solves the low-res 224x224 generalization failure where crumpled bonnets, cracked bumpers,
+    or dented panels are misclassified as undamaged.
+    """
+    id_source = vision_result.get("identification_source", "local_fallback")
+    is_damaged_vis = bool(vision_result.get("is_damaged") or len(vision_result.get("damaged_panels", [])) > 0)
+    vis_sev = vision_result.get("visual_severity", "undamaged")
+    vis_conf = float(vision_result.get("visual_severity_confidence", 0.50))
+
+    cnn_class = cnn_result["predicted_class"]
+    cnn_conf = float(cnn_result["confidence"])
+    probs = cnn_result.get("class_probabilities", {})
+    damage_prob = float(
+        cnn_result.get("damage_probability")
+        if cnn_result.get("damage_probability") is not None
+        else (probs.get("minor", 0.0) + probs.get("moderate", 0.0) + probs.get("severe", 0.0))
+    )
+
+    if id_source in ["gemini_vision", "gemini_api"]:
+        decision_source = "hybrid_cnn_vlm_ensemble"
+
+        if is_damaged_vis:
+            candidate = vis_sev if vis_sev != "undamaged" else "minor"
+
+            if vis_conf >= 0.60:
+                cand_idx = SEVERITY_ORDER.index(candidate) if candidate in SEVERITY_ORDER else 1
+                cnn_idx = SEVERITY_ORDER.index(cnn_class) if cnn_class in SEVERITY_ORDER else cand_idx
+
+                # If local CNN strongly detects a HIGHER damage tier at >= 0.70 confidence, promote it
+                if cnn_idx > cand_idx and cnn_conf >= 0.70:
+                    fused_class = cnn_class
+                    fused_conf = cnn_conf
+                    rationale = (
+                        f"Visual damage ({candidate}) confirmed and promoted to {cnn_class} by high-confidence "
+                        f"local CNN ({cnn_conf*100:.1f}%)."
+                    )
+                else:
+                    fused_class = candidate
+                    fused_conf = vis_conf
+                    rationale = (
+                        f"High-resolution visual inspection detected verified damage on "
+                        f"{len(vision_result.get('damaged_panels', []))} panel(s) ({candidate})."
+                    )
+            else:
+                if cnn_class in ["minor", "moderate", "severe"]:
+                    fused_class = cnn_class
+                    fused_conf = cnn_conf
+                    rationale = f"Visual damage observed; adopted local CNN prediction ({cnn_class}, {cnn_conf*100:.1f}%)."
+                else:
+                    fused_class = candidate
+                    fused_conf = max(0.55, vis_conf)
+                    rationale = f"Visual damage detected on panels; overridden low-res undamaged to {candidate}."
+
+            # Hard invariant: verified visible panel damage CANNOT be classified as undamaged
+            if fused_class == "undamaged":
+                fused_class = "minor"
+                fused_conf = 0.60
+
+        elif not is_damaged_vis and len(vision_result.get("damaged_panels", [])) == 0:
+            # Symmetry for subtle scratches: if Vision predicts undamaged with < 0.90 certainty,
+            # but local MobileNetV2 multi-crop detected damage mass >= 0.50, preserve minor
+            if vis_conf < 0.90 and damage_prob >= 0.50:
+                fused_class = "minor" if cnn_class in ["undamaged", "minor"] else cnn_class
+                fused_conf = max(0.55, damage_prob)
+                rationale = (
+                    f"Local MobileNetV2 detected damage mass ({damage_prob*100:.1f}%); "
+                    f"preserved minor severity for subtle scuff/scratch against lower visual certainty ({vis_conf*100:.1f}%)."
+                )
+            elif cnn_class in ["moderate", "severe"] and cnn_conf >= 0.75:
+                fused_class = cnn_class
+                fused_conf = cnn_conf
+                rationale = f"Local CNN strongly detected {cnn_class} ({cnn_conf*100:.1f}%), taking precedence over pristine visual appearance."
+            elif vis_conf >= 0.75:
+                fused_class = "undamaged"
+                fused_conf = vis_conf
+                rationale = "High-resolution visual inspection confirmed all exterior panels intact with pristine factory finish."
+            else:
+                if cnn_class in ["minor", "moderate", "severe"]:
+                    fused_class = cnn_class
+                    fused_conf = cnn_conf
+                    rationale = f"Evaluated via hybrid ensemble (CNN: {cnn_class})."
+                else:
+                    fused_class = vis_sev
+                    fused_conf = vis_conf
+                    rationale = f"Evaluated via hybrid ensemble (Visual: {vis_sev})."
+    else:
+        # Offline fallback: Local MobileNetV2 Multi-Crop + hierarchical damage-mass rule
+        decision_source = "local_mobilenetv2_multicrop"
+        fused_class = cnn_class
+        fused_conf = cnn_conf
+        rationale = f"Offline local multi-crop CNN prediction ({cnn_result.get('decision_rule', 'direct_argmax')})."
+
+    return {
+        "overall_severity": fused_class,
+        "fused_confidence": round(fused_conf, 4),
+        "decision_source": decision_source,
+        "fusion_rationale": rationale,
+    }
+
 
 def _run_gate_and_prediction(
     image_bytes: bytes, filename: Optional[str] = None
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
     """
-    Validates image payload, executes Stage-1 Vehicle Verification Gate,
-    and runs downstream MobileNetV2 damage severity inference.
+    Validates image payload, executes Stage-1 Vehicle Verification Gate & Visual Inspection,
+    runs downstream MobileNetV2 Multi-Crop inference, and computes hybrid ensemble fusion.
     """
     if len(image_bytes) == 0:
         raise HTTPException(
@@ -55,7 +159,7 @@ def _run_gate_and_prediction(
             detail=f"Invalid image: {str(e)}",
         )
 
-    # 2. Stage-1 Vehicle Verification Gate
+    # 2. Stage-1 Vehicle Verification Gate & Visual Inspection
     try:
         gate_result = vehicle_identifier_service.identify_vehicle(image_bytes, filename=filename)
     except NonVehicleImageError as e:
@@ -74,7 +178,7 @@ def _run_gate_and_prediction(
             detail=f"Vehicle verification gate failure: {str(e)}",
         )
 
-    # 3. Stage-2 MobileNetV2 Damage Severity Classification
+    # 3. Stage-2 MobileNetV2 Multi-Crop Severity Classification
     try:
         prediction = model_service.predict(image_bytes)
     except ModelNotReadyError as e:
@@ -93,7 +197,10 @@ def _run_gate_and_prediction(
             detail=f"Inference pipeline error: {str(e)}",
         )
 
-    return prediction, gate_result
+    # 4. Hybrid CNN + VLM Ensemble Fusion
+    fused = fuse_severity(prediction, gate_result)
+
+    return prediction, gate_result, fused
 
 
 @router.post("/predict")
@@ -101,19 +208,38 @@ async def predict_damage_severity(
     file: UploadFile = File(..., description="Vehicle damage photo (JPEG, PNG, WebP)"),
 ):
     """
-    Two-stage deep learning inference endpoint:
-      Stage 1: Vehicle verification gate (MobileNetV2 ImageNet-1K).
-      Stage 2: 4-class damage severity classification (MobileNetV2 fine-tuned).
+    3-Stage Hybrid Deep Learning Inference Endpoint:
+      Stage 1: Vehicle verification & High-Resolution visual exterior inspection.
+      Stage 2: 4-class multi-crop MobileNetV2 damage severity inference.
+      Ensemble: Hybrid CNN + VLM fusion resolving false undamaged classifications.
     """
     content = await file.read()
-    prediction, gate_result = _run_gate_and_prediction(content, filename=file.filename)
+    prediction, gate_result, fused = _run_gate_and_prediction(content, filename=file.filename)
 
     return {
         "success": True,
         "filename": file.filename,
-        "predicted_class": prediction["predicted_class"],
-        "confidence": prediction["confidence"],
+        "predicted_class": fused["overall_severity"],
+        "overall_severity": fused["overall_severity"],
+        "confidence": fused["fused_confidence"],
+        "decision_source": fused["decision_source"],
+        "fusion_rationale": fused["fusion_rationale"],
         "class_probabilities": prediction["class_probabilities"],
+        "cnn_raw_prediction": {
+            "predicted_class": prediction["predicted_class"],
+            "raw_top_class": prediction.get("raw_top_class"),
+            "confidence": prediction["confidence"],
+            "damage_probability": prediction.get("damage_probability"),
+            "decision_rule": prediction.get("decision_rule"),
+            "crop_count": prediction.get("crop_count", 5),
+        },
+        "visual_inspection": {
+            "is_damaged": gate_result.get("is_damaged", False),
+            "visual_severity": gate_result.get("visual_severity", "undamaged"),
+            "visual_severity_confidence": gate_result.get("visual_severity_confidence", 0.50),
+            "damaged_panels": gate_result.get("damaged_panels", []),
+            "damage_observations": gate_result.get("damage_observations", ""),
+        },
         "inference_time_ms": prediction["inference_time_ms"],
         "target_architecture": prediction["target_architecture"],
         "is_trained_inference": prediction["is_trained_inference"],
@@ -125,6 +251,8 @@ async def predict_damage_severity(
             "brand": gate_result.get("brand"),
             "model": gate_result.get("model"),
             "body_segment": gate_result.get("body_segment"),
+            "brand_tier": gate_result.get("brand_tier"),
+            "estimated_ex_showroom_lakhs": gate_result.get("estimated_ex_showroom_lakhs"),
             "registration_plate": gate_result.get("registration_plate"),
             "identification_source": gate_result.get("identification_source", "local_fallback"),
         },
@@ -141,13 +269,15 @@ async def upload_image_assessment(
 ):
     """
     Assessment image upload endpoint matching API specification section 2.1.
-    Integrates Stage-1 Vehicle Verification Gate, genuine MobileNetV2 severity inference,
-    authoritative repair cost calculation, managed image file storage, and SQLite persistence.
+    Integrates Stage-1 Vehicle Verification Gate & Visual Inspection, Stage-2 Multi-Crop MobileNetV2 severity inference,
+    Hybrid CNN+VLM Ensemble Fusion, Stage-3 Panel-Aware Indian Car Repair Cost calculation, managed image file storage,
+    and SQLite persistence.
     """
     content = await file.read()
-    prediction, gate_result = _run_gate_and_prediction(content, filename=file.filename)
+    prediction, gate_result, fused = _run_gate_and_prediction(content, filename=file.filename)
 
     assessment_id = str(uuid.uuid4())
+    final_severity = fused["overall_severity"]
 
     # Extract Stage 1 vehicle identity
     detected_brand = gate_result.get("brand")
@@ -156,6 +286,9 @@ async def upload_image_assessment(
     detected_plate = gate_result.get("registration_plate")
     vehicle_conf = gate_result.get("vehicle_confidence")
     id_source = gate_result.get("identification_source", "local_fallback")
+    damaged_panels = gate_result.get("damaged_panels", [])
+    damage_observations = gate_result.get("damage_observations", "")
+    visual_severity = gate_result.get("visual_severity", "undamaged")
 
     # Determine effective category (explicit non-auto input takes priority)
     cleaned_category = (vehicle_category or "auto").strip().lower()
@@ -182,12 +315,15 @@ async def upload_image_assessment(
 
     # Calculate authoritative comparative repair cost estimates using trained Indian Car ML model
     estimates = cost_service.calculate_repair_cost(
-        severity=prediction["predicted_class"],
+        severity=final_severity,
         vehicle_category=effective_category,
         brand=detected_brand,
         model=detected_model,
         class_probabilities=prediction["class_probabilities"],
         damage_probability=prediction.get("damage_probability"),
+        damaged_panel_count=len(damaged_panels),
+        estimated_ex_showroom_lakhs=gate_result.get("estimated_ex_showroom_lakhs"),
+        brand_tier=gate_result.get("brand_tier"),
     )
 
     # Managed safe image storage (executed only after Stage 1 & 2 verification)
@@ -211,8 +347,8 @@ async def upload_image_assessment(
         media_type="image",
         image_filename=file.filename or safe_filename,
         image_path=rel_image_path,
-        predicted_class=prediction["predicted_class"],
-        confidence=prediction["confidence"],
+        predicted_class=final_severity,
+        confidence=fused["fused_confidence"],
         class_probabilities=prediction["class_probabilities"],
         inference_time_ms=prediction["inference_time_ms"],
         target_architecture=prediction["target_architecture"],
@@ -228,6 +364,10 @@ async def upload_image_assessment(
         pricing_engine=estimates.get("pricing_engine", "trained_indian_car_ml_model"),
         damage_probability=prediction.get("damage_probability"),
         decision_rule=prediction.get("decision_rule", "direct_argmax"),
+        damaged_panels_json=damaged_panels,
+        damage_observations=damage_observations,
+        visual_severity=visual_severity,
+        decision_source=fused["decision_source"],
     )
 
     # Pre-generate PDF report
@@ -243,6 +383,13 @@ async def upload_image_assessment(
     db.refresh(record)
 
     record_dict = record.to_dict()
+    record_dict["raw_predicted_class"] = prediction.get("raw_top_class") or prediction.get("predicted_class") or "-"
+    record_dict["overall_severity"] = final_severity
+    record_dict["decision_source"] = fused["decision_source"]
+    record_dict["fusion_rationale"] = fused["fusion_rationale"]
+    record_dict["damaged_panels"] = damaged_panels
+    record_dict["damage_observations"] = damage_observations
+    record_dict["visual_severity"] = visual_severity
     record_dict["vehicle_verification"] = {
         "is_vehicle": True,
         "vehicle_probability": gate_result.get("vehicle_confidence") or gate_result.get("vehicle_probability", 1.0),
@@ -251,7 +398,13 @@ async def upload_image_assessment(
         "brand": detected_brand,
         "model": detected_model,
         "body_segment": effective_category,
+        "brand_tier": gate_result.get("brand_tier"),
+        "estimated_ex_showroom_lakhs": gate_result.get("estimated_ex_showroom_lakhs"),
         "registration_plate": detected_plate,
         "identification_source": id_source,
+        "is_damaged": gate_result.get("is_damaged", False),
+        "visual_severity": visual_severity,
+        "damaged_panels": damaged_panels,
+        "damage_observations": damage_observations,
     }
     return record_dict

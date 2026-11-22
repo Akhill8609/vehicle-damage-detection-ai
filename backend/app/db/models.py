@@ -42,6 +42,10 @@ class AssessmentRecord(Base):
     pricing_engine = Column(String(64), nullable=True, default="trained_indian_car_ml_model")
     damage_probability = Column(Float, nullable=True)
     decision_rule = Column(String(64), nullable=True, default="direct_argmax")
+    damaged_panels_json = Column(JSON, nullable=True)
+    damage_observations = Column(String(512), nullable=True)
+    visual_severity = Column(String(32), nullable=True)
+    decision_source = Column(String(64), nullable=True, default="hybrid_cnn_vlm_ensemble")
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -77,4 +81,8 @@ class AssessmentRecord(Base):
             "pricing_engine": self.pricing_engine,
             "damage_probability": round(float(self.damage_probability), 4) if self.damage_probability is not None else None,
             "decision_rule": self.decision_rule,
+            "damaged_panels": self.damaged_panels_json or [],
+            "damage_observations": self.damage_observations,
+            "visual_severity": self.visual_severity,
+            "decision_source": self.decision_source or "hybrid_cnn_vlm_ensemble",
         }
