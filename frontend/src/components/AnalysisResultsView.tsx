@@ -29,7 +29,6 @@ import {
 import {
   SpotlightCard,
   AnimatedCounter,
-  GradCamCompareSlider,
   appleEase,
 } from './motion';
 
@@ -88,12 +87,6 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
     : assessment.image_path
     ? `${backendHost}/${assessment.image_path}`
     : vehicleInfo.previewUrl;
-
-  const gradcamImageUrl = assessment.gradcam_url
-    ? `${backendHost}${assessment.gradcam_url}`
-    : assessment.gradcam_path
-    ? `${backendHost}/${assessment.gradcam_path}`
-    : null;
 
   const classes: SeverityClass[] = ['undamaged', 'minor', 'moderate', 'severe'];
   const probs = assessment.class_probabilities || {};
@@ -444,7 +437,7 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
 
       {/* Main Analysis Body: Grad-CAM Explainability Slider & Softmax Probabilities */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Grad-CAM Explainability Compare Slider (6 cols) */}
+        {/* Left: Evaluated Vehicle Media Card (6 cols) */}
         <div className="lg:col-span-6 space-y-3.5">
           <SpotlightCard className="p-6 bg-[#050811]/90 backdrop-blur-2xl border border-white/[0.08] space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
@@ -452,26 +445,19 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
                 <Car className="w-4 h-4 text-[#2997FF]" />
                 {activeKeyframe
                   ? `Keyframe ${activeKeyframe.keyframe_number} (${activeKeyframe.timestamp_sec.toFixed(1)}s)`
-                  : 'Evaluated Vehicle Media & Grad-CAM XAI'}
+                  : 'Evaluated Vehicle Media'}
               </span>
               <span className="text-[10px] font-mono text-[#86868B]">
                 {isVideoAssessment ? 'Walkaround Keyframe' : 'Calibrated Inference'}
               </span>
             </div>
 
-            {/* If Grad-CAM is available, render the interactive compare slider */}
-            {originalImageUrl && gradcamImageUrl ? (
-              <GradCamCompareSlider
-                originalSrc={originalImageUrl}
-                gradCamSrc={gradcamImageUrl}
-                alt={assessment.matched_catalog_vehicle || vehicleInfo.makeModel}
-                initialPosition={50}
-              />
-            ) : originalImageUrl ? (
+            {/* Clean Original Evaluated Vehicle Image */}
+            {originalImageUrl ? (
               <div className="relative rounded-2xl overflow-hidden bg-black border border-white/[0.08] min-h-[260px] max-h-[360px] flex items-center justify-center p-2">
                 <img
                   src={originalImageUrl}
-                  alt="Vehicle inspection"
+                  alt={assessment.matched_catalog_vehicle || vehicleInfo.makeModel || 'Vehicle inspection'}
                   className="max-h-[340px] w-full object-contain rounded-xl"
                 />
               </div>
@@ -486,7 +472,6 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
               <span className="truncate pr-2">
                 File: <strong className="text-white">{assessment.filename}</strong>
               </span>
-              <span>MobileNetV2 Layer: out_relu</span>
             </div>
           </SpotlightCard>
         </div>
