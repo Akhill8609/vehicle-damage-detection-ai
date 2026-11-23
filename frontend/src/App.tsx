@@ -1,5 +1,6 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Routes, Route, useNavigate, useOutletContext, useParams, Navigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Routes, Route, useNavigate, useOutletContext, useParams, Navigate, useLocation } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import {
   AssessmentResponse,
   BackendHealth,
@@ -13,10 +14,12 @@ import { DashboardView } from './components/DashboardView';
 import { NewInspectionView } from './components/NewInspectionView';
 import { AnalysisResultsView } from './components/AnalysisResultsView';
 import { HistoryView } from './components/HistoryView';
-import { ModelArchitectureView } from './components/ModelArchitectureView';
 import { PlusCircle, FileSearch, Loader2, ArrowLeft } from 'lucide-react';
 
-const LandingPage = lazy(() => import('./pages/LandingPage'));
+import LandingPage from './pages/LandingPage';
+import PipelinePage from './pages/PipelinePage';
+import InnovationsPage from './pages/InnovationsPage';
+import ArchitecturePage from './pages/ArchitecturePage';
 
 // Baseline fallback demonstration inspections
 const INITIAL_RECORDS: InspectionRecord[] = [
@@ -127,10 +130,10 @@ function DashboardPage() {
       records={records}
       onNavigate={(tab) => {
         const routeMap: Record<string, string> = {
-          'new-inspection': '/inspection/new',
+          'new-inspection': '/inspect',
           'cost-comparison': '/dashboard',
           'history': '/history',
-          'system-specs': '/model',
+          'system-specs': '/architecture',
           'dashboard': '/dashboard',
         };
         navigate(routeMap[tab] || '/dashboard');
@@ -147,15 +150,22 @@ function DashboardPage() {
 /* ─── Inspect Page Wrapper ─── */
 function InspectPage() {
   const navigate = useNavigate();
-  const { handleAssessmentComplete } = useAppState();
+  const location = useLocation();
+  const { handleAssessmentComplete, preloadedFile, setPreloadedFile } = useAppState();
+  const fileToUse = (location.state as any)?.preloadedFile || preloadedFile || null;
 
   return (
     <NewInspectionView
+      initialFile={fileToUse}
       onAssessmentComplete={(result, vehicleInfo) => {
+        setPreloadedFile(null);
         handleAssessmentComplete(result, vehicleInfo);
         navigate('/results/' + (result.assessment_id || 'latest'));
       }}
-      onCancel={() => navigate('/dashboard')}
+      onCancel={() => {
+        setPreloadedFile(null);
+        navigate('/dashboard');
+      }}
     />
   );
 }
@@ -201,41 +211,41 @@ function ResultsPage() {
 
   if (loading) {
     return (
-      <div className="max-w-md mx-auto bg-[#121924] border border-white/10 rounded-2xl p-12 text-center space-y-4 shadow-card">
-        <Loader2 className="w-8 h-8 text-cobalt-400 animate-spin mx-auto" />
-        <p className="text-xs text-white/50 font-mono">Retrieving assessment record {id}...</p>
+      <div className="max-w-md mx-auto bg-[#050811] border border-white/10 rounded-3xl p-12 text-center space-y-4 shadow-2xl">
+        <Loader2 className="w-8 h-8 text-[#2997FF] animate-spin mx-auto" />
+        <p className="text-xs text-[#86868B] font-mono">Retrieving assessment record {id}...</p>
       </div>
     );
   }
 
   if (!currentAssessment) {
     return (
-      <div className="max-w-md mx-auto bg-[#121924] border border-white/10 rounded-2xl p-8 text-center space-y-5 shadow-card">
-        <div className="w-12 h-12 rounded-xl bg-white/5 text-cobalt-400 flex items-center justify-center mx-auto border border-white/10">
+      <div className="max-w-md mx-auto bg-[#050811] border border-white/10 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
+        <div className="w-12 h-12 rounded-2xl bg-white/[0.04] text-[#2997FF] flex items-center justify-center mx-auto border border-white/[0.08]">
           <FileSearch className="w-6 h-6" />
         </div>
         <div>
           <h3 className="text-base font-bold text-white">No Active Inspection Loaded</h3>
-          <p className="text-xs text-white/50 max-w-sm mx-auto mt-1 leading-relaxed">
-            Upload a vehicle photograph in New Inspection to evaluate damage severity with MobileNetV2.
+          <p className="text-xs text-[#86868B] max-w-sm mx-auto mt-1 leading-relaxed">
+            Upload a vehicle photograph or walkaround video in New Inspection to evaluate damage severity.
           </p>
         </div>
         <div className="flex items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/80 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-all"
+            className="px-4 py-2 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 text-[#86868B] hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-all"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Dashboard</span>
           </button>
           <button
             type="button"
-            onClick={() => navigate('/inspection/new')}
-            className="px-4 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-lg shadow-cobalt-600/20 inline-flex items-center gap-2 transition-all"
+            onClick={() => navigate('/inspect')}
+            className="px-5 py-2 rounded-full bg-[#2997FF] hover:bg-[#0077ED] text-white text-xs font-semibold shadow-[0_0_20px_rgba(41,151,255,0.35)] inline-flex items-center gap-2 transition-all"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Initiate New Inspection</span>
+            <span>Initiate Inspection</span>
           </button>
         </div>
       </div>
@@ -246,7 +256,7 @@ function ResultsPage() {
     <AnalysisResultsView
       assessment={currentAssessment}
       vehicleInfo={currentVehicleInfo}
-      onNewInspection={() => navigate('/inspection/new')}
+      onNewInspection={() => navigate('/inspect')}
       onInspectionDeleted={() => {
         loadHistory();
         navigate('/history');
@@ -267,24 +277,9 @@ function HistoryPage() {
         handleSelectRecord(record);
         navigate('/results/' + record.id);
       }}
-      onNewInspection={() => navigate('/inspection/new')}
+      onNewInspection={() => navigate('/inspect')}
       onRefresh={loadHistory}
       loading={historyLoading}
-    />
-  );
-}
-
-/* ─── Architecture Page Wrapper ─── */
-function ArchitecturePage() {
-  const { health, healthLoading, setIsSpecsModalOpen } = useAppShellContext();
-  const navigate = useNavigate();
-
-  return (
-    <ModelArchitectureView
-      health={health}
-      loading={healthLoading}
-      onOpenModal={() => setIsSpecsModalOpen(true)}
-      onNewInspection={() => navigate('/inspection/new')}
     />
   );
 }
@@ -301,6 +296,8 @@ interface AppStateValues {
   };
   selectedSeverityForCost: SeverityClass;
   historyLoading: boolean;
+  preloadedFile: File | null;
+  setPreloadedFile: (file: File | null) => void;
   handleAssessmentComplete: (
     result: AssessmentResponse,
     vehicleInfo: { id: string; makeModel: string; category: VehicleCategory; previewUrl?: string }
@@ -310,18 +307,20 @@ interface AppStateValues {
   loadHistory: () => void;
 }
 
-let _appState: AppStateValues | null = null;
+const AppStateContext = React.createContext<AppStateValues | null>(null);
 
-function useAppState(): AppStateValues {
-  if (!_appState) {
+export function useAppState(): AppStateValues {
+  const ctx = React.useContext(AppStateContext);
+  if (!ctx) {
     throw new Error('useAppState must be used within AppStateProvider');
   }
-  return _appState;
+  return ctx;
 }
 
 function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [records, setRecords] = useState<InspectionRecord[]>(INITIAL_RECORDS);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [preloadedFile, setPreloadedFile] = useState<File | null>(null);
   const [currentAssessment, setCurrentAssessment] = useState<AssessmentResponse | null>(null);
   const [currentVehicleInfo, setCurrentVehicleInfo] = useState<{
     id: string;
@@ -409,69 +408,76 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
     setSelectedSeverityForCost(severity);
   };
 
-  _appState = {
+  const appStateValue: AppStateValues = {
     records,
     currentAssessment,
     currentVehicleInfo,
     selectedSeverityForCost,
     historyLoading,
+    preloadedFile,
+    setPreloadedFile,
     handleAssessmentComplete,
     handleSelectRecord,
     handleSeverityCardClick,
     loadHistory,
   };
 
-  return <>{children}</>;
+  return <AppStateContext.Provider value={appStateValue}>{children}</AppStateContext.Provider>;
 }
 
-/* ─── Loading Spinner ─── */
-function PageLoader() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-graphite">
-      <Loader2 className="w-8 h-8 text-cobalt-400 animate-spin" />
-    </div>
-  );
+/* ─── Scroll To Top on Route Change ─── */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pathname]);
+  return null;
 }
 
 /* ─── Root App Component ─── */
 export const App: React.FC = () => {
   return (
-    <AppStateProvider>
-      <Routes>
-        {/* Public Landing Page */}
-        <Route
-          path="/"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <LandingPage />
-            </Suspense>
-          }
-        />
+    <MotionConfig reducedMotion="user">
+      <AppStateProvider>
+        <ScrollToTop />
+        <Routes>
+          {/* Primary Layout Shell encompassing all real routes */}
+          <Route element={<AppShell />}>
+            {/* Act 1-4 Interactive Flagship Home */}
+            <Route path="/" element={<LandingPage />} />
 
-        {/* Primary Application Shell */}
-        <Route element={<AppShell />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/inspection/new" element={<InspectPage />} />
-          <Route path="/results/:id" element={<ResultsPage />} />
-          <Route path="/inspection/results/:id" element={<ResultsPage />} />
-          <Route path="/costs" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/history" element={<HistoryPage />} />
-          <Route path="/model" element={<ArchitecturePage />} />
-          <Route path="/architecture" element={<ArchitecturePage />} />
+            {/* Standalone 3-Stage Pipeline Deep-Dive */}
+            <Route path="/pipeline" element={<PipelinePage />} />
 
-          {/* Backward compatibility aliases */}
-          <Route path="/app" element={<DashboardPage />} />
-          <Route path="/app/inspect" element={<InspectPage />} />
-          <Route path="/app/results/:id" element={<ResultsPage />} />
-          <Route path="/app/costs" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/app/history" element={<HistoryPage />} />
-          <Route path="/app/architecture" element={<ArchitecturePage />} />
-        </Route>
+            {/* Standalone Seven Technical Innovations Bento */}
+            <Route path="/innovations" element={<InnovationsPage />} />
 
-        {/* Fallback to homepage */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppStateProvider>
+            {/* Standalone Live Architecture Blueprint */}
+            <Route path="/architecture" element={<ArchitecturePage />} />
+            <Route path="/model" element={<Navigate to="/architecture" replace />} />
+
+            {/* Operational Workspaces */}
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/history" element={<HistoryPage />} />
+            <Route path="/inspect" element={<InspectPage />} />
+            <Route path="/inspection/new" element={<InspectPage />} />
+            <Route path="/results/:id" element={<ResultsPage />} />
+            <Route path="/inspection/results/:id" element={<ResultsPage />} />
+            <Route path="/costs" element={<Navigate to="/dashboard" replace />} />
+
+            {/* Backward compatibility aliases */}
+            <Route path="/app" element={<DashboardPage />} />
+            <Route path="/app/inspect" element={<InspectPage />} />
+            <Route path="/app/results/:id" element={<ResultsPage />} />
+            <Route path="/app/history" element={<HistoryPage />} />
+            <Route path="/app/architecture" element={<Navigate to="/architecture" replace />} />
+          </Route>
+
+          {/* Wildcard Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppStateProvider>
+    </MotionConfig>
   );
 };
 

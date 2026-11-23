@@ -7,6 +7,23 @@ export default {
   theme: {
     extend: {
       colors: {
+        obsidian: {
+          DEFAULT: '#000000',
+          base: '#000000',
+          midnight: '#050811',
+          deep: '#0A0F1D',
+          surface: '#111726',
+        },
+        apple: {
+          blue: '#2997FF',
+          blueHover: '#147CE5',
+          gray: '#86868B',
+          darkGray: '#424245',
+          light: '#F5F5F7',
+          emerald: '#30D158',
+          amber: '#FF9F0A',
+          rose: '#FF453A',
+        },
         porcelain: {
           DEFAULT: '#F7F8FA',
           50: '#FFFFFF',

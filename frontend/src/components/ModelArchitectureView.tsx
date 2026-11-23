@@ -69,7 +69,7 @@ export const ModelArchitectureView: React.FC<ModelArchitectureViewProps> = ({
               <span className="text-[10px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-cobalt-500/10 text-cobalt-400 border border-cobalt-500/20">
                 TECHNICAL ARCHITECTURE
               </span>
-              <span className="text-xs text-white/40 font-medium">IEEE PBL Standard</span>
+              <span className="text-xs text-white/40 font-medium">Verified Specification</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
               MobileNetV2 Deep Learning & System Architecture
