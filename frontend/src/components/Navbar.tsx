@@ -6,7 +6,6 @@ import {
   PlusCircle,
   BarChart3,
   History,
-  Calculator,
   Cpu,
   RefreshCw,
   Layers,
@@ -34,10 +33,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Command Center', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'new-inspection', label: 'New Inspection', icon: <PlusCircle className="w-4 h-4" /> },
-    { id: 'cost-comparison', label: 'Repair Economics', icon: <Calculator className="w-4 h-4" /> },
-    { id: 'history', label: 'Audit Registry', icon: <History className="w-4 h-4" /> },
-    { id: 'system-specs', label: 'Architecture & Model', icon: <Cpu className="w-4 h-4" /> },
+    { id: 'history', label: 'Car Inspection History', icon: <History className="w-4 h-4" /> },
+    { id: 'system-specs', label: 'Architecture', icon: <Cpu className="w-4 h-4" /> },
   ];
 
   const handleNavClick = (tab: ActiveTab) => {
@@ -64,9 +61,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-bold tracking-tight text-white group-hover:text-cobalt-300 transition-colors">
                     AutoDamage AI
-                  </span>
-                  <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-white/10 text-white/70 border border-white/15">
-                    PBL
                   </span>
                 </div>
                 <p className="text-[11px] text-white/50 hidden sm:block font-normal">

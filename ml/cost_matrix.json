@@ -21,18 +21,18 @@
   "severity_baselines": {
     "undamaged": {
       "authorized": {
-        "inspection_fee": 1500,
+        "inspection_fee": 0,
         "parts_cost": 0,
         "labor_cost": 0,
-        "turnaround_days": 1,
-        "recommended_action": "No structural or paint repairs required. Vehicle cleared."
+        "turnaround_days": 0,
+        "recommended_action": "Zero visible exterior damage detected. No repair or replacement required."
       },
       "local": {
-        "inspection_fee": 500,
+        "inspection_fee": 0,
         "parts_cost": 0,
         "labor_cost": 0,
-        "turnaround_days": 1,
-        "recommended_action": "Standard vehicle inspection. No repair needed."
+        "turnaround_days": 0,
+        "recommended_action": "Zero visible exterior damage detected. No repair or replacement required."
       }
     },
     "minor": {

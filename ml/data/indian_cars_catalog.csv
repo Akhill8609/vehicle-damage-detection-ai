@@ -143,40 +143,55 @@ Chevrolet,Cruze,sedan,14.0,mid_market,1.4,1.25
 Chevrolet,Tavera,suv,8.5,mass_market,1.05,1.0
 Fiat,Punto,hatchback,5.5,mass_market,0.95,0.92
 Fiat,Linea,sedan,8.0,mass_market,1.1,1.05
-Mercedes-Benz,A-Class,sedan,46.0,luxury,3.1,2.5
-Mercedes-Benz,C-Class,sedan,61.8,luxury,3.8,3.0
-Mercedes-Benz,E-Class,sedan,76.0,luxury,4.5,3.4
-Mercedes-Benz,S-Class,sedan,177.0,luxury,6.2,4.2
-Mercedes-Benz,GLA,suv,51.7,luxury,3.3,2.65
-Mercedes-Benz,GLC,suv,75.9,luxury,4.3,3.3
-Mercedes-Benz,GLE,suv,97.8,luxury,4.85,3.65
-Mercedes-Benz,GLS,suv,132.0,luxury,5.5,4.1
-BMW,3 Series,sedan,72.9,luxury,4.2,3.2
-BMW,5 Series,sedan,72.9,luxury,4.4,3.3
-BMW,7 Series,sedan,181.5,luxury,6.2,4.2
-BMW,X1,suv,49.5,luxury,3.2,2.6
-BMW,X3,suv,72.5,luxury,4.1,3.2
-BMW,X5,suv,97.0,luxury,4.8,3.6
-BMW,X7,suv,130.0,luxury,5.4,4.0
-Audi,A4,sedan,46.0,luxury,3.1,2.5
-Audi,A6,sedan,64.4,luxury,3.9,3.05
-Audi,Q3,suv,43.8,luxury,3.0,2.45
-Audi,Q5,suv,65.5,luxury,4.0,3.1
-Audi,Q7,suv,88.7,luxury,4.6,3.5
-Volvo,XC40,luxury,46.0,luxury,3.0,2.4
-Volvo,XC40 Recharge,luxury,54.9,luxury,3.3,2.6
-Volvo,XC60,luxury,69.9,luxury,4.1,3.15
-Volvo,XC90,luxury,101.0,luxury,4.95,3.65
-Volvo,S90,luxury,68.2,luxury,4.05,3.1
-Land Rover,Range Rover Evoque,luxury,67.9,luxury,4.1,3.15
-Land Rover,Range Rover Velar,luxury,87.9,luxury,4.65,3.5
-Land Rover,Defender,luxury,97.0,luxury,4.9,3.7
-Land Rover,Discovery Sport,luxury,67.9,luxury,4.0,3.1
-Jaguar,XE,sedan,48.5,luxury,3.3,2.6
-Jaguar,XF,sedan,71.6,luxury,4.2,3.2
-Jaguar,F-Pace,luxury,72.9,luxury,4.25,3.25
+Mercedes-Benz,A-Class,luxury,46.0,luxury,3.2,2.5
+Mercedes-Benz,C-Class,luxury,62.0,luxury,3.8,3.0
+Mercedes-Benz,E-Class,luxury,82.0,luxury,4.6,3.5
+Mercedes-Benz,S-Class,luxury,180.0,luxury,6.5,4.5
+Mercedes-Benz,GLA,luxury,52.0,luxury,3.4,2.7
+Mercedes-Benz,GLC,luxury,76.0,luxury,4.4,3.4
+Mercedes-Benz,GLE,luxury,98.0,luxury,5.0,3.8
+Mercedes-Benz,GLS,luxury,135.0,luxury,5.8,4.2
+BMW,3 Series,luxury,62.0,luxury,3.8,3.0
+BMW,5 Series,luxury,74.0,luxury,4.5,3.4
+BMW,7 Series,luxury,185.0,luxury,6.5,4.5
+BMW,X1,luxury,51.0,luxury,3.3,2.65
+BMW,X3,luxury,74.0,luxury,4.3,3.3
+BMW,X5,luxury,98.0,luxury,5.0,3.8
+BMW,X7,luxury,132.0,luxury,5.7,4.15
+Audi,A4,luxury,48.0,luxury,3.3,2.6
+Audi,A6,luxury,66.0,luxury,4.1,3.2
+Audi,Q3,luxury,46.0,luxury,3.2,2.5
+Audi,Q5,luxury,68.0,luxury,4.2,3.25
+Audi,Q7,luxury,92.0,luxury,4.8,3.7
+Volvo,XC40,luxury,46.0,luxury,3.2,2.5
+Volvo,XC40 Recharge,luxury,56.0,luxury,3.5,2.8
+Volvo,XC60,luxury,70.0,luxury,4.2,3.2
+Volvo,XC90,luxury,102.0,luxury,5.0,3.8
+Volvo,S90,luxury,68.0,luxury,4.1,3.1
+Land Rover,Range Rover Evoque,luxury,68.0,luxury,4.2,3.2
+Land Rover,Range Rover Velar,luxury,88.0,luxury,4.8,3.6
+Land Rover,Defender,luxury,108.0,luxury,5.2,3.9
+Land Rover,Discovery Sport,luxury,68.0,luxury,4.2,3.2
+Jaguar,XE,luxury,48.5,luxury,3.3,2.6
+Jaguar,XF,luxury,72.0,luxury,4.2,3.2
+Jaguar,F-Pace,luxury,73.0,luxury,4.3,3.3
 Porsche,Macan,luxury,96.0,luxury,5.1,3.9
 Porsche,Cayenne,luxury,142.0,luxury,6.0,4.5
-Lexus,ES,luxury,63.1,luxury,3.8,2.95
-Lexus,NX,luxury,67.4,luxury,3.95,3.05
-Lexus,RX,luxury,95.8,luxury,4.75,3.55
+Lexus,ES,luxury,64.0,luxury,3.9,3.0
+Lexus,NX,luxury,68.0,luxury,4.1,3.15
+Lexus,RX,luxury,96.0,luxury,4.9,3.75
+Mercedes-Benz,A-Class Limousine,luxury,46.0,luxury,3.2,2.5
+Mercedes-Benz,G-Class,luxury,255.0,luxury,7.0,5.0
+Mercedes-Benz,AMG G63,luxury,360.0,luxury,7.8,5.5
+BMW,2 Series,luxury,45.0,luxury,3.2,2.5
+BMW,3 Series Gran Limousine,luxury,62.0,luxury,3.8,3.0
+BMW,M340i,luxury,75.0,luxury,4.6,3.5
+BMW,XM,luxury,260.0,luxury,7.0,5.0
+Audi,Q8,luxury,118.0,luxury,5.4,4.0
+Audi,RS Q8,luxury,230.0,luxury,6.8,4.8
+Land Rover,Velar,luxury,88.0,luxury,4.8,3.6
+Land Rover,Range Rover Sport,luxury,145.0,luxury,6.0,4.4
+Land Rover,Range Rover Autobiography,luxury,260.0,luxury,7.0,5.0
+Land Rover,Range Rover,luxury,260.0,luxury,7.0,5.0
+Porsche,911,luxury,200.0,luxury,6.6,4.6
+Lexus,LX,luxury,285.0,luxury,7.2,5.1

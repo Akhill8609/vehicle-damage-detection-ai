@@ -15,9 +15,11 @@ import {
   Layers,
   ShieldAlert,
   Car,
+  Video,
+  Camera,
 } from 'lucide-react';
 import { AssessmentResponse, NonVehicleErrorDetail, VehicleCategory } from '../types';
-import { uploadAssessmentImage, API_BASE_URL, isNonVehicleError } from '../api';
+import { uploadAssessmentImage, uploadAssessmentVideo, API_BASE_URL, isNonVehicleError } from '../api';
 
 interface NewInspectionViewProps {
   onAssessmentComplete: (
@@ -39,22 +41,115 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
   onAssessmentComplete,
   onCancel,
 }) => {
+  const [mediaMode, setMediaMode] = useState<'photo' | 'video' | 'camera'>('photo');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorState, setErrorState] = useState<InspectionErrorState | null>(null);
+  const [cameraActive, setCameraActive] = useState<boolean>(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoStreamRef = useRef<HTMLVideoElement>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
-  // Clean up object URLs on unmount or file replacement
+  const stopCamera = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (videoStreamRef.current) {
+      videoStreamRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+  };
+
+  const startCamera = async () => {
+    setCameraError(null);
+    try {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      mediaStreamRef.current = stream;
+      if (videoStreamRef.current) {
+        videoStreamRef.current.srcObject = stream;
+      }
+      setCameraActive(true);
+    } catch (err: any) {
+      console.error('Camera access failed:', err);
+      setCameraError(
+        err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
+          ? 'Camera permission denied. Please allow camera access in your browser settings.'
+          : err.name === 'NotFoundError'
+          ? 'No camera found on this device.'
+          : 'Failed to access camera stream: ' + (err.message || 'Unknown error')
+      );
+      setCameraActive(false);
+    }
+  };
+
+  // Clean up object URLs and camera stream on unmount or file replacement
   useEffect(() => {
     return () => {
+      stopCamera();
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
       }
     };
   }, [previewUrl]);
+
+  // Connect stream to video element when camera becomes active
+  useEffect(() => {
+    if (cameraActive && mediaStreamRef.current && videoStreamRef.current) {
+      videoStreamRef.current.srcObject = mediaStreamRef.current;
+    }
+  }, [cameraActive]);
+
+  const handleModeSwitch = (mode: 'photo' | 'video' | 'camera') => {
+    if (submitting || mode === mediaMode) return;
+    stopCamera();
+    setMediaMode(mode);
+    setFile(null);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    setErrorState(null);
+    if (mode === 'camera') {
+      startCamera();
+    }
+  };
+
+  const capturePhoto = () => {
+    if (!videoStreamRef.current) return;
+    const video = videoStreamRef.current;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const capturedFile = new File([blob], `live_capture_${Date.now()}.jpg`, {
+          type: 'image/jpeg',
+        });
+        stopCamera();
+        validateAndSetFile(capturedFile);
+      },
+      'image/jpeg',
+      0.95
+    );
+  };
 
   const validateAndSetFile = (selectedFile: File) => {
     // 1. Client-side empty file validation
@@ -62,24 +157,46 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
       setErrorState({
         category: 'invalid_file',
         title: 'Empty File (0 Bytes)',
-        message: `File "${selectedFile.name}" is empty (0 bytes). Please select a valid vehicle photograph.`,
+        message: `File "${selectedFile.name}" is empty (0 bytes). Please select a valid ${
+          mediaMode === 'video' ? 'walkaround video' : 'vehicle photograph'
+        }.`,
       });
       return false;
     }
 
-    // 2. Client-side format validation (MIME + Extension check)
-    const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-    const ext = selectedFile.name.split('.').pop()?.toLowerCase();
-    const validExts = ['jpg', 'jpeg', 'png', 'webp'];
-    const isValidFormat = validMimes.includes(selectedFile.type) || validExts.includes(ext || '');
-
-    if (!isValidFormat) {
-      setErrorState({
-        category: 'invalid_file',
-        title: 'Unsupported Image Format',
-        message: `File "${selectedFile.name}" is unsupported. Accepted formats: JPEG, PNG, or WebP.`,
-      });
-      return false;
+    // 2. Format validation
+    const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
+    if (mediaMode === 'photo') {
+      const validPhotoExts = ['jpg', 'jpeg', 'png', 'webp'];
+      const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+      const isValid = validMimes.includes(selectedFile.type) || validPhotoExts.includes(ext);
+      if (!isValid) {
+        setErrorState({
+          category: 'invalid_file',
+          title: 'Unsupported Image Format',
+          message: `File "${selectedFile.name}" is unsupported. Accepted formats: JPEG, PNG, or WebP.`,
+        });
+        return false;
+      }
+    } else {
+      const validVideoExts = ['mp4', 'mov', 'webm', 'avi', 'mkv'];
+      const validVideoMimes = [
+        'video/mp4',
+        'video/quicktime',
+        'video/webm',
+        'video/x-msvideo',
+        'video/x-matroska',
+        'video/avi',
+      ];
+      const isValid = validVideoMimes.includes(selectedFile.type) || validVideoExts.includes(ext);
+      if (!isValid) {
+        setErrorState({
+          category: 'invalid_file',
+          title: 'Unsupported Video Format',
+          message: `File "${selectedFile.name}" is unsupported. Accepted walkaround formats: MP4, MOV, WebM, AVI, or MKV.`,
+        });
+        return false;
+      }
     }
 
     // 3. Client-side size limit validation (max 50 MB)
@@ -148,8 +265,8 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
     if (!file) {
       setErrorState({
         category: 'invalid_file',
-        title: 'Vehicle Photograph Required',
-        message: 'Please attach a vehicle damage photograph before initiating inspection.',
+        title: mediaMode === 'video' ? 'Walkaround Video Required' : 'Vehicle Photograph Required',
+        message: `Please attach a vehicle ${mediaMode === 'video' ? 'walkaround video (.mp4, .mov, etc.)' : 'damage photograph'} before initiating inspection.`,
       });
       return;
     }
@@ -158,7 +275,10 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
       setSubmitting(true);
       setErrorState(null);
 
-      const result = await uploadAssessmentImage(file, 'auto');
+      const result =
+        mediaMode === 'video'
+          ? await uploadAssessmentVideo(file, 'auto')
+          : await uploadAssessmentImage(file, 'auto');
 
       if (!result || !result.predicted_class) {
         throw new Error('Inference response missing predicted severity class.');
@@ -314,19 +434,158 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
 
       {/* Main Image-First Form */}
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Inspection Media Mode Switcher */}
+        <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#121924] border border-white/10 w-fit">
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('photo')}
+            disabled={submitting}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
+              mediaMode === 'photo'
+                ? 'bg-cobalt-600 text-white shadow-lg shadow-cobalt-600/30'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <FileImage className="w-4 h-4" />
+            <span>Single Photo Inspection</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('video')}
+            disabled={submitting}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
+              mediaMode === 'video'
+                ? 'bg-cobalt-600 text-white shadow-lg shadow-cobalt-600/30'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Video className="w-4 h-4" />
+            <span>OpenCV Walkaround Video</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/20 text-white font-normal">
+              Laplacian
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('camera')}
+            disabled={submitting}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
+              mediaMode === 'camera'
+                ? 'bg-cobalt-600 text-white shadow-lg shadow-cobalt-600/30'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Camera className="w-4 h-4" />
+            <span>Live Camera</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/20 text-white font-normal">
+              Capture
+            </span>
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Primary Column: Image Upload & Preview (7 cols) */}
+          {/* Left Primary Column: Image/Video Upload & Preview (7 cols) */}
           <div className="lg:col-span-7 space-y-4">
             <div className="surface-card rounded-2xl p-6 border border-white/10 bg-[#121924] space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <span className="text-xs font-bold uppercase tracking-wider text-white/60 flex items-center gap-2">
-                  <FileImage className="w-4 h-4 text-cobalt-400" />
-                  Vehicle Photograph Ingestion
+                  {mediaMode === 'video' ? (
+                    <Video className="w-4 h-4 text-cobalt-400" />
+                  ) : mediaMode === 'camera' ? (
+                    <Camera className="w-4 h-4 text-cobalt-400" />
+                  ) : (
+                    <FileImage className="w-4 h-4 text-cobalt-400" />
+                  )}
+                  {mediaMode === 'video'
+                    ? 'Walkaround Video Ingestion'
+                    : mediaMode === 'camera'
+                    ? 'Live Camera Viewfinder'
+                    : 'Vehicle Photograph Ingestion'}
                 </span>
-                <span className="text-[11px] font-mono text-white/40">JPEG, PNG, WebP (Max 50MB)</span>
+                <span className="text-[11px] font-mono text-white/40">
+                  {mediaMode === 'video'
+                    ? 'MP4, MOV, WebM, AVI (Max 50MB)'
+                    : mediaMode === 'camera'
+                    ? 'Browser MediaStream API'
+                    : 'JPEG, PNG, WebP (Max 50MB)'}
+                </span>
               </div>
 
               {!previewUrl ? (
+                mediaMode === 'camera' ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-black min-h-[300px] max-h-[420px] flex flex-col items-center justify-center p-2 space-y-4">
+                    {cameraError ? (
+                      <div className="p-6 text-center space-y-3 max-w-sm">
+                        <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
+                        <h4 className="text-sm font-bold text-white">Camera Access Error</h4>
+                        <p className="text-xs text-white/60 leading-relaxed">{cameraError}</p>
+                        <button
+                          type="button"
+                          onClick={startCamera}
+                          className="px-4 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold inline-flex items-center gap-2"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Retry Camera Access</span>
+                        </button>
+                      </div>
+                    ) : cameraActive ? (
+                      <div className="relative w-full h-[320px] sm:h-[380px] rounded-xl overflow-hidden bg-black flex items-center justify-center">
+                        <video
+                          ref={videoStreamRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="w-full h-full object-cover"
+                        />
+                        {/* Target Reticle / Viewfinder Overlay */}
+                        <div className="absolute inset-8 border border-white/30 rounded-xl pointer-events-none flex items-center justify-center">
+                          <div className="w-12 h-12 border-t-2 border-b-2 border-cobalt-400/80 pointer-events-none" />
+                          <div className="h-12 w-12 border-l-2 border-r-2 border-cobalt-400/80 pointer-events-none absolute" />
+                        </div>
+                        <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/70 backdrop-blur-md border border-white/20 text-[10px] font-mono text-emerald-400 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          Live Stream Active
+                        </div>
+                        {/* Camera Floating Action Controls */}
+                        <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-3 px-4">
+                          <button
+                            type="button"
+                            onClick={capturePhoto}
+                            className="px-5 py-2.5 rounded-full bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-bold shadow-xl shadow-cobalt-600/40 flex items-center gap-2 hover:scale-105 transition-all"
+                          >
+                            <Camera className="w-4 h-4" />
+                            <span>Capture Inspection Photo</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={stopCamera}
+                            className="px-3 py-2 rounded-full bg-black/70 hover:bg-black text-white/80 hover:text-white text-xs font-medium border border-white/20 backdrop-blur-md"
+                          >
+                            Pause
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-8 text-center space-y-3">
+                        <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 text-cobalt-400 flex items-center justify-center mx-auto">
+                          <Camera className="w-7 h-7 text-cobalt-400" />
+                        </div>
+                        <h4 className="text-sm font-semibold text-white">Live Camera Capture</h4>
+                        <p className="text-xs text-white/50 max-w-sm mx-auto">
+                          Take a photo directly from your device camera for real-time MobileNetV2 assessment.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={startCamera}
+                          className="px-5 py-2 rounded-xl bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-lg shadow-cobalt-600/30 inline-flex items-center gap-2"
+                        >
+                          <Camera className="w-4 h-4" />
+                          <span>Start Camera</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                 <div
                   onDrop={handleDrop}
                   onDragOver={handleDragOver}
@@ -341,7 +600,11 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept={
+                      mediaMode === 'video'
+                        ? 'video/mp4,video/quicktime,video/webm,video/x-msvideo,.mp4,.mov,.webm,.avi,.mkv'
+                        : 'image/jpeg,image/png,image/webp'
+                    }
                     onChange={handleFileChange}
                     disabled={submitting}
                     className="hidden"
@@ -354,33 +617,54 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
                   <div className="absolute bottom-3 right-3 w-3 h-3 border-b-2 border-r-2 border-white/20 group-hover:border-cobalt-400 transition-colors pointer-events-none" />
 
                   <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 text-cobalt-400 flex items-center justify-center mx-auto mb-3.5 group-hover:bg-cobalt-600/20 group-hover:scale-105 transition-all">
-                    <UploadCloud className="w-7 h-7 text-cobalt-400" />
+                    {mediaMode === 'video' ? (
+                      <Video className="w-7 h-7 text-cobalt-400" />
+                    ) : (
+                      <UploadCloud className="w-7 h-7 text-cobalt-400" />
+                    )}
                   </div>
 
                   <h4 className="text-sm sm:text-base font-semibold text-white">
-                    Drag and drop vehicle photograph here, or browse files
+                    {mediaMode === 'video'
+                      ? 'Drag and drop walkaround video here, or browse files'
+                      : 'Drag and drop vehicle photograph here, or browse files'}
                   </h4>
                   <p className="text-xs text-white/50 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                    Ensure the damaged panel or component is well-lit and centered for optimal MobileNetV2 feature extraction.
+                    {mediaMode === 'video'
+                      ? 'OpenCV extracts crisp keyframes using Laplacian variance filtering, rejecting motion blur and analyzing all angles.'
+                      : 'Ensure the damaged panel or component is well-lit and centered for optimal MobileNetV2 feature extraction.'}
                   </p>
 
                   <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 text-white/70 text-[11px] font-mono border border-white/10">
                     <Layers className="w-3 h-3 text-cobalt-400" />
-                    <span>Real test fixtures: ml/data/real_test_samples/</span>
+                    <span>
+                      {mediaMode === 'video'
+                        ? 'Automated Temporal Keyframe Sampling (4-6 Bins)'
+                        : 'Real test fixtures: ml/data/real_test_samples/'}
+                    </span>
                   </div>
                 </div>
+                )
               ) : (
                 <div className="space-y-3.5">
                   <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#05080d] flex items-center justify-center min-h-[280px] max-h-[380px]">
-                    <img
-                      src={previewUrl}
-                      alt="Vehicle preview"
-                      className="max-h-[380px] w-full object-contain"
-                    />
+                    {mediaMode === 'video' ? (
+                      <video
+                        src={previewUrl}
+                        controls
+                        className="max-h-[380px] w-full rounded-xl bg-black"
+                      />
+                    ) : (
+                      <img
+                        src={previewUrl}
+                        alt="Vehicle preview"
+                        className="max-h-[380px] w-full object-contain"
+                      />
+                    )}
 
                     {/* Format badge overlay */}
                     <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/70 backdrop-blur-md border border-white/20 text-[10px] font-mono text-white/80">
-                      Input Tensor: 224×224 RGB
+                      {mediaMode === 'video' ? 'Walkaround Video Stream' : 'Input Tensor: 224×224 RGB'}
                     </div>
 
                     {!submitting && (
@@ -388,7 +672,7 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
                         type="button"
                         onClick={removeImage}
                         className="absolute top-3 right-3 p-1.5 rounded-xl bg-black/70 hover:bg-black text-white backdrop-blur-md transition-colors border border-white/20"
-                        title="Remove photograph"
+                        title={mediaMode === 'video' ? 'Remove video' : 'Remove photograph'}
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -401,7 +685,10 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                       <span className="font-medium text-white truncate font-mono">{file?.name}</span>
                       <span className="font-mono text-white/40 shrink-0 tabular-nums">
-                        ({(file!.size / 1024).toFixed(1)} KB)
+                        ({(file!.size / (1024 * 1024) > 1
+                          ? `${(file!.size / (1024 * 1024)).toFixed(1)} MB`
+                          : `${(file!.size / 1024).toFixed(1)} KB`)}
+                        )
                       </span>
                     </div>
 
@@ -716,11 +1003,19 @@ export const NewInspectionView: React.FC<NewInspectionViewProps> = ({
             {submitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-white" />
-                <span>Evaluating Image...</span>
+                <span>
+                  {mediaMode === 'video'
+                    ? 'Processing Video (Keyframes & Grad-CAM)...'
+                    : 'Evaluating Image...'}
+                </span>
               </>
             ) : (
               <>
-                <span>Execute Deep Learning Assessment</span>
+                <span>
+                  {mediaMode === 'video'
+                    ? 'Execute OpenCV Walkaround Assessment'
+                    : 'Execute Deep Learning Assessment'}
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </>
             )}

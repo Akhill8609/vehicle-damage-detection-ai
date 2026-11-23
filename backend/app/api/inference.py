@@ -11,6 +11,7 @@ from app.config import PROJECT_ROOT, settings
 from app.db.models import AssessmentRecord
 from app.db.session import get_db
 from app.services.cost_service import cost_service
+from app.services.gradcam_service import gradcam_service
 from app.services.model_service import (
     ImageValidationError,
     ModelNotReadyError,
@@ -22,6 +23,7 @@ from app.services.vehicle_gate_service import (
     vehicle_gate_service,
 )
 from app.services.vehicle_identifier_service import vehicle_identifier_service
+from app.services.video_service import VideoProcessingError, video_service
 
 router = APIRouter(tags=["Inference"])
 
@@ -324,6 +326,7 @@ async def upload_image_assessment(
         damaged_panel_count=len(damaged_panels),
         estimated_ex_showroom_lakhs=gate_result.get("estimated_ex_showroom_lakhs"),
         brand_tier=gate_result.get("brand_tier"),
+        damaged_panels=damaged_panels,
     )
 
     # Managed safe image storage (executed only after Stage 1 & 2 verification)
@@ -337,6 +340,23 @@ async def upload_image_assessment(
     image_dest.write_bytes(content)
     rel_image_path = f"storage/uploads/{safe_filename}"
 
+    # Generate OpenCV Grad-CAM explainability heatmap from MobileNetV2
+    gradcam_dest = upload_dir / f"{assessment_id}_gradcam.jpg"
+    try:
+        target_idx = SEVERITY_ORDER.index(final_severity) if final_severity in SEVERITY_ORDER else None
+        # If undamaged but damage mass exists, target damage class to reveal scuffs
+        if target_idx == 0 and prediction.get("damage_probability", 0.0) >= 0.25:
+            target_idx = 1
+        gradcam_res = gradcam_service.generate_gradcam(
+            image_input=content,
+            target_class_idx=target_idx,
+            output_path=gradcam_dest,
+            assessment_id=assessment_id,
+        )
+        rel_gradcam_path = f"storage/uploads/{assessment_id}_gradcam.jpg" if gradcam_dest.is_file() else None
+    except Exception:
+        rel_gradcam_path = None
+
     # Database record persistence
     record = AssessmentRecord(
         id=assessment_id,
@@ -347,6 +367,7 @@ async def upload_image_assessment(
         media_type="image",
         image_filename=file.filename or safe_filename,
         image_path=rel_image_path,
+        gradcam_path=rel_gradcam_path,
         predicted_class=final_severity,
         confidence=fused["fused_confidence"],
         class_probabilities=prediction["class_probabilities"],
@@ -406,5 +427,144 @@ async def upload_image_assessment(
         "visual_severity": visual_severity,
         "damaged_panels": damaged_panels,
         "damage_observations": damage_observations,
+    }
+    return record_dict
+
+
+@router.post("/assessments/upload-video")
+async def upload_video_assessment(
+    file: UploadFile = File(..., description="Vehicle walkaround video (.mp4, .mov, .webm, .avi, .mkv)"),
+    vehicle_category: Optional[str] = Form("auto", description="Vehicle body type: hatchback, sedan, suv, luxury, or auto"),
+    vehicle_id: Optional[str] = Form(None, description="Vehicle registration identifier (optional, auto-detected if visible)"),
+    vehicle_make_model: Optional[str] = Form(None, description="Vehicle make and model (optional, auto-detected if recognized)"),
+    db: Session = Depends(get_db),
+):
+    """
+    OpenCV Walkaround Video Inspection Pipeline:
+      1. Validates video payload (size, container, zero-byte guard).
+      2. Decodes frames sequentially with OpenCV VideoCapture.
+      3. Measures Laplacian variance sharpness to reject motion blur.
+      4. Partitions walkaround video into equal temporal bins, selecting the sharpest keyframe per bin.
+      5. Runs Stage-1 Vehicle Verification Gate on candidate keyframe (422 rejection if non-vehicle).
+      6. Runs Stage-2 MobileNetV2 Multi-Crop severity inference across all extracted keyframes.
+      7. Aggregates worst-case peak damage and extracts representative keyframe.
+      8. Generates genuine Grad-CAM damage heatmap directly from MobileNetV2 on the peak keyframe.
+      9. Estimates repair cost via Stage-3 Panel-Aware Indian Car ML Cost Model.
+      10. Persists keyframe metadata and AssessmentRecord to database.
+    """
+    content = await file.read()
+    if len(content) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded video payload is empty (0 bytes).",
+        )
+
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Video size ({len(content)/(1024*1024):.1f} MB) exceeds maximum allowed limit ({settings.MAX_UPLOAD_SIZE_MB} MB).",
+        )
+
+    assessment_id = str(uuid.uuid4())
+
+    try:
+        video_result = video_service.process_walkaround_video(
+            video_bytes=content,
+            filename=file.filename or "walkaround.mp4",
+            assessment_id=assessment_id,
+            vehicle_category=vehicle_category or "auto",
+            vehicle_id=vehicle_id,
+            vehicle_make_model=vehicle_make_model,
+        )
+    except NonVehicleImageError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=e.to_dict(),
+        )
+    except VideoProcessingError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Video walkaround processing failed: {str(e)}",
+        )
+
+    # Persist AssessmentRecord to database
+    record = AssessmentRecord(
+        id=assessment_id,
+        created_at=datetime.now(timezone.utc),
+        vehicle_id=video_result["final_vehicle_id"],
+        vehicle_make_model=video_result["final_make_model"],
+        vehicle_category=video_result["effective_category"],
+        media_type="video",
+        image_filename=video_result["image_filename"],
+        image_path=video_result["image_path"],
+        gradcam_path=video_result.get("gradcam_path"),
+        video_duration_sec=video_result.get("video_duration_sec"),
+        frames_analyzed=video_result.get("frames_analyzed"),
+        keyframes_json=video_result.get("keyframes"),
+        predicted_class=video_result["final_severity"],
+        confidence=video_result["confidence"],
+        class_probabilities=video_result["class_probabilities"],
+        inference_time_ms=video_result["inference_time_ms"],
+        target_architecture=video_result["target_architecture"],
+        is_trained_inference=True,
+        estimates=video_result["estimates"],
+        detected_brand=video_result.get("detected_brand"),
+        detected_model=video_result.get("detected_model"),
+        detected_segment=video_result.get("detected_segment"),
+        vehicle_confidence=video_result.get("vehicle_confidence"),
+        detected_registration=video_result.get("detected_registration"),
+        identification_source=video_result.get("identification_source"),
+        matched_catalog_vehicle=video_result.get("matched_catalog_vehicle"),
+        pricing_engine=video_result.get("pricing_engine"),
+        damage_probability=video_result.get("damage_probability"),
+        decision_rule=video_result.get("decision_rule"),
+        damaged_panels_json=video_result.get("damaged_panels"),
+        damage_observations=video_result.get("damage_observations"),
+        visual_severity=video_result.get("visual_severity"),
+        decision_source=video_result.get("decision_source"),
+    )
+
+    # Pre-generate PDF report
+    try:
+        pdf_path = report_service.generate_pdf_report(record)
+        record.report_path = str(pdf_path)
+    except Exception:
+        pass
+
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+
+    record_dict = record.to_dict()
+    record_dict["raw_predicted_class"] = video_result.get("predicted_class")
+    record_dict["overall_severity"] = video_result["final_severity"]
+    record_dict["decision_source"] = video_result["decision_source"]
+    record_dict["fusion_rationale"] = video_result["fusion_rationale"]
+    record_dict["peak_keyframe_number"] = video_result.get("peak_keyframe_number")
+    record_dict["peak_keyframe_time_sec"] = video_result.get("peak_keyframe_time_sec")
+    record_dict["total_processing_time_ms"] = video_result.get("total_processing_time_ms")
+    gate_res = video_result.get("gate_result", {})
+    record_dict["vehicle_verification"] = {
+        "is_vehicle": True,
+        "vehicle_probability": gate_res.get("vehicle_confidence") or gate_res.get("vehicle_probability", 1.0),
+        "matched_label": gate_res.get("detected_subject") or gate_res.get("matched_label", "vehicle"),
+        "gate_time_ms": gate_res.get("gate_time_ms", 0.0),
+        "brand": video_result.get("detected_brand"),
+        "model": video_result.get("detected_model"),
+        "body_segment": video_result.get("effective_category"),
+        "brand_tier": gate_res.get("brand_tier"),
+        "estimated_ex_showroom_lakhs": gate_res.get("estimated_ex_showroom_lakhs"),
+        "registration_plate": video_result.get("detected_registration"),
+        "identification_source": video_result.get("identification_source"),
+        "is_damaged": gate_res.get("is_damaged", False),
+        "visual_severity": video_result.get("visual_severity"),
+        "damaged_panels": video_result.get("damaged_panels"),
+        "damage_observations": video_result.get("damage_observations"),
     }
     return record_dict

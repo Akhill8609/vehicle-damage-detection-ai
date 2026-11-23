@@ -121,6 +121,23 @@ export interface InferenceResponse {
   };
 }
 
+export interface VideoKeyframe {
+  keyframe_number: number;
+  frame_index: number;
+  timestamp_sec: number;
+  filename: string;
+  rel_path: string;
+  url: string;
+  sharpness_score: number;
+  predicted_class: SeverityClass;
+  confidence: number;
+  damage_probability: number;
+  class_probabilities?: Record<SeverityClass, number>;
+  inference_time_ms?: number;
+  crop_count?: number;
+  decision_rule?: string;
+}
+
 export interface AssessmentResponse extends InferenceResponse {
   assessment_id: string;
   media_type: string;
@@ -131,6 +148,14 @@ export interface AssessmentResponse extends InferenceResponse {
   vehicle_identifier?: string;
   vehicle_make_model?: string;
   image_path?: string;
+  gradcam_path?: string;
+  gradcam_url?: string;
+  video_duration_sec?: number;
+  frames_analyzed?: number;
+  peak_keyframe_number?: number;
+  peak_keyframe_time_sec?: number;
+  total_processing_time_ms?: number;
+  keyframes?: VideoKeyframe[];
   report_path?: string;
   estimates?: ComparativeCostEstimate;
   detected_brand?: string;
@@ -149,6 +174,14 @@ export interface AssessmentResponse extends InferenceResponse {
   decision_source?: string;
   fusion_rationale?: string;
   damaged_panel_count?: number;
+  insurance_guidance?: InsuranceGuidance;
+}
+
+export interface InsuranceGuidance {
+  recommendation: 'no_claim_needed' | 'pay_out_of_pocket' | 'claim_recommended' | 'claim_strongly_recommended';
+  headline: string;
+  summary: string;
+  compulsory_deductible_inr: number;
 }
 
 export interface BenchmarkMetrics {
@@ -191,6 +224,7 @@ export interface ComparativeCostEstimate {
     r2_score: number;
     mae_inr: number;
   };
+  insurance_guidance?: InsuranceGuidance;
   estimate_disclaimer?: string;
   is_authoritative_calculation?: boolean;
 }
@@ -210,6 +244,7 @@ export interface InspectionRecord {
   estimated_savings?: number;
   image_preview?: string;
   status: 'completed' | 'pending' | 'failed';
+  media_type?: string;
 }
 
 export type ActiveTab = 'dashboard' | 'new-inspection' | 'analysis-results' | 'cost-comparison' | 'history' | 'system-specs';

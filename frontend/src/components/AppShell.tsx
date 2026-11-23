@@ -7,11 +7,9 @@ import {
   PlusCircle,
   BarChart3,
   History,
-  Calculator,
   Cpu,
   RefreshCw,
   Layers,
-  Globe,
 } from 'lucide-react';
 import { BackendHealth } from '../types';
 import { fetchBackendHealth } from '../api';
@@ -19,9 +17,7 @@ import { SystemStatusModal } from './SystemStatusModal';
 
 const navItems = [
   { to: '/dashboard', label: 'Command Center', icon: BarChart3, end: true },
-  { to: '/inspection/new', label: 'New Inspection', icon: PlusCircle, end: false },
-  { to: '/costs', label: 'Repair Economics', icon: Calculator, end: false },
-  { to: '/history', label: 'Audit Registry', icon: History, end: false },
+  { to: '/history', label: 'Car Inspection History', icon: History, end: false },
   { to: '/model', label: 'Architecture', icon: Cpu, end: false },
 ];
 
@@ -64,7 +60,7 @@ export const AppShell: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             {/* Brand */}
-            <Link to="/" className="flex items-center gap-2.5 group">
+            <Link to="/dashboard" className="flex items-center gap-2.5 group">
               <div className="h-8 w-8 rounded-lg bg-cobalt-600 border border-cobalt-500 flex items-center justify-center text-white shadow-subtle group-hover:bg-cobalt-500 transition-colors">
                 <Layers className="h-4 w-4" />
               </div>
@@ -72,9 +68,6 @@ export const AppShell: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-bold tracking-tight text-white group-hover:text-cobalt-300 transition-colors">
                     AutoDamage AI
-                  </span>
-                  <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-white/10 text-white/70 border border-white/15 hidden sm:inline">
-                    PBL
                   </span>
                 </div>
               </div>
@@ -150,15 +143,6 @@ export const AppShell: React.FC = () => {
               </button>
 
               <Link
-                to="/"
-                className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 text-white/70 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors"
-                title="Return to Public Homepage"
-              >
-                <Globe className="w-3.5 h-3.5 text-white/40" />
-                <span>Public Site</span>
-              </Link>
-
-              <Link
                 to="/inspection/new"
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cobalt-600 hover:bg-cobalt-500 text-white text-xs font-semibold shadow-lg shadow-cobalt-600/25 transition-all"
               >
@@ -183,13 +167,6 @@ export const AppShell: React.FC = () => {
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-white/10 bg-[#0d1219] px-4 pt-3 pb-5 space-y-1.5 shadow-2xl">
-            <Link
-              to="/"
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-white/70 hover:bg-white/5 transition-colors"
-            >
-              <Globe className="w-4 h-4 text-white/40" />
-              <span>Public Homepage</span>
-            </Link>
             {navItems.map((item) => (
               <NavLink
                 key={item.to}

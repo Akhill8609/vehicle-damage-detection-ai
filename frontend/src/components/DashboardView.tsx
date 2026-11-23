@@ -8,10 +8,9 @@ import {
   TrendingDown,
   ArrowRight,
 } from 'lucide-react';
-import { ActiveTab, BackendHealth, InspectionRecord, SeverityClass } from '../types';
+import { ActiveTab, BackendHealth, InspectionRecord } from '../types';
 import { StatsCard } from './StatsCard';
 import { ModelBenchmarkCard } from './ModelBenchmarkCard';
-import { SeverityGrid } from './SeverityGrid';
 import { RecentInspectionsTable } from './RecentInspectionsTable';
 
 interface DashboardViewProps {
@@ -21,7 +20,6 @@ interface DashboardViewProps {
   onNavigate: (tab: ActiveTab) => void;
   onOpenSpecs: () => void;
   onSelectRecord: (record: InspectionRecord) => void;
-  onSelectSeverityFilter?: (severity: SeverityClass) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -31,7 +29,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onOpenSpecs,
   onSelectRecord,
-  onSelectSeverityFilter,
 }) => {
   const isReady = health?.model?.is_ready === true;
 
@@ -147,11 +144,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Held-Out Benchmark Baseline Card */}
       <section>
         <ModelBenchmarkCard />
-      </section>
-
-      {/* Canonical 4 Severity Classes Breakdown */}
-      <section>
-        <SeverityGrid onSelectSeverity={onSelectSeverityFilter} />
       </section>
 
       {/* Recent Inspections Log */}

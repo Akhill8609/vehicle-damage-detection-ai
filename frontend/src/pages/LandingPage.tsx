@@ -120,9 +120,6 @@ function PublicNavbar() {
                 <span className="text-sm font-bold tracking-tight text-white group-hover:text-cobalt-300 transition-colors">
                   AutoDamage AI
                 </span>
-                <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-white/10 text-white/70 border border-white/15">
-                  PBL
-                </span>
               </div>
             </div>
           </Link>
@@ -731,10 +728,10 @@ function RepairEconomicsSection() {
             </div>
 
             <Link
-              to="/costs"
+              to="/inspection/new"
               className="w-full text-center block px-4 py-2 rounded-lg bg-cobalt-600 hover:bg-cobalt-700 text-white text-xs font-semibold shadow-subtle transition-colors"
             >
-              Launch Interactive Repair Economics Engine →
+              Initiate Vehicle Inspection →
             </Link>
           </div>
         </div>
@@ -957,11 +954,8 @@ function Footer() {
               <Link to="/inspection/new" className="block hover:text-white transition-colors">
                 New Inspection
               </Link>
-              <Link to="/costs" className="block hover:text-white transition-colors">
-                Repair Economics
-              </Link>
               <Link to="/history" className="block hover:text-white transition-colors">
-                Inspection Registry
+                Car Inspection History
               </Link>
             </div>
           </div>

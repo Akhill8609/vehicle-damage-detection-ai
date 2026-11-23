@@ -1,19 +1,42 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { InspectionRecord } from '../types';
 import { SeverityBadge } from './Badge';
-import { Clock, ArrowRight, ShieldCheck } from 'lucide-react';
+import { deleteAssessment } from '../api';
+import { Clock, ArrowRight, ShieldCheck, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 
 interface RecentInspectionsTableProps {
   records: InspectionRecord[];
   onSelectRecord: (record: InspectionRecord) => void;
   onNewInspection: () => void;
+  onDeleteRecord?: (id: string) => void;
 }
 
 export const RecentInspectionsTable: React.FC<RecentInspectionsTableProps> = ({
   records,
   onSelectRecord,
   onNewInspection,
+  onDeleteRecord,
 }) => {
+  const [confirmDeleteRecord, setConfirmDeleteRecord] = useState<InspectionRecord | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteRecord) return;
+    const targetId = confirmDeleteRecord.id;
+    try {
+      setDeletingId(targetId);
+      await deleteAssessment(targetId);
+      setConfirmDeleteRecord(null);
+      if (onDeleteRecord) {
+        onDeleteRecord(targetId);
+      }
+    } catch (err) {
+      console.error('Failed to delete inspection:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (records.length === 0) {
     return (
       <div className="surface-card rounded-2xl p-10 text-center border-dashed border border-white/15 bg-[#121924]">
@@ -68,6 +91,8 @@ export const RecentInspectionsTable: React.FC<RecentInspectionsTableProps> = ({
                 minute: '2-digit',
               });
 
+              const isDeleting = deletingId === r.id;
+
               return (
                 <tr
                   key={r.id}
@@ -75,8 +100,13 @@ export const RecentInspectionsTable: React.FC<RecentInspectionsTableProps> = ({
                   className="hover:bg-white/[0.03] transition-colors cursor-pointer group"
                 >
                   <td className="py-3.5 px-6">
-                    <div className="font-semibold text-white group-hover:text-cobalt-400 font-mono transition-colors">
-                      {r.vehicle_identifier}
+                    <div className="font-semibold text-white group-hover:text-cobalt-400 font-mono transition-colors flex items-center gap-1.5">
+                      <span>{r.vehicle_identifier}</span>
+                      {r.media_type === 'video' && (
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cobalt-500/20 text-cobalt-300 border border-cobalt-500/30 uppercase font-bold">
+                          Video
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-white/50 font-sans">{r.vehicle_make_model}</div>
                   </td>
@@ -117,16 +147,36 @@ export const RecentInspectionsTable: React.FC<RecentInspectionsTableProps> = ({
                   </td>
 
                   <td className="py-3.5 px-6 text-right">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectRecord(r);
-                      }}
-                      className="inline-flex items-center gap-1 text-cobalt-400 hover:text-cobalt-300 font-semibold text-xs group-hover:translate-x-0.5 transition-transform"
-                    >
-                      <span>Review</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteRecord(r);
+                        }}
+                        disabled={isDeleting}
+                        className="p-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-rose-500/10 hover:border-rose-500/30 text-white/40 hover:text-rose-400 transition-colors disabled:opacity-50"
+                        title="Delete this inspection"
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectRecord(r);
+                        }}
+                        className="inline-flex items-center gap-1 text-cobalt-400 hover:text-cobalt-300 font-semibold text-xs group-hover:translate-x-0.5 transition-transform ml-1"
+                      >
+                        <span>Review</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -134,6 +184,60 @@ export const RecentInspectionsTable: React.FC<RecentInspectionsTableProps> = ({
           </tbody>
         </table>
       </div>
+
+      {/* Confirmation Modal: Delete Record */}
+      {confirmDeleteRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-[#121924] border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white">Delete Inspection Record?</h3>
+                <p className="text-xs text-white/50 font-mono">
+                  {confirmDeleteRecord.vehicle_identifier} • {confirmDeleteRecord.id.slice(0, 8)}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-white/70 leading-relaxed">
+              Are you sure you want to permanently delete the inspection record for{' '}
+              <strong className="text-white">{confirmDeleteRecord.vehicle_make_model}</strong>?
+              This will remove all associated database entries, image files, and PDF reports.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteRecord(null)}
+                disabled={deletingId !== null}
+                className="px-3.5 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-white/80 hover:text-white transition-all disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deletingId !== null}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-lg shadow-rose-600/25 flex items-center gap-1.5 transition-all disabled:opacity-50"
+              >
+                {deletingId ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Record</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

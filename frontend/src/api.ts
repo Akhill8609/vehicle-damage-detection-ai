@@ -65,6 +65,29 @@ export const uploadAssessmentImage = async (
   return response.data;
 };
 
+export const uploadAssessmentVideo = async (
+  file: File,
+  vehicleCategory: string = 'auto',
+  vehicleId?: string,
+  vehicleMakeModel?: string
+): Promise<AssessmentResponse> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (vehicleCategory && vehicleCategory !== 'auto') {
+    formData.append('vehicle_category', vehicleCategory);
+  }
+  if (vehicleId) formData.append('vehicle_id', vehicleId);
+  if (vehicleMakeModel) formData.append('vehicle_make_model', vehicleMakeModel);
+
+  const response = await apiClient.post<AssessmentResponse>('/assessments/upload-video', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+    timeout: 120000,
+  });
+  return response.data;
+};
+
 export const fetchAssessments = async (params?: {
   severity?: string;
   search?: string;
@@ -79,6 +102,28 @@ export const fetchAssessments = async (params?: {
 
 export const fetchAssessmentById = async (assessmentId: string): Promise<AssessmentResponse> => {
   const response = await apiClient.get<AssessmentResponse>(`/assessments/${assessmentId}`);
+  return response.data;
+};
+
+export const deleteAssessment = async (
+  assessmentId: string
+): Promise<{ success: boolean; deleted_id: string; message: string }> => {
+  const response = await apiClient.delete<{ success: boolean; deleted_id: string; message: string }>(
+    `/assessments/${assessmentId}`
+  );
+  return response.data;
+};
+
+export const deleteAllAssessments = async (): Promise<{
+  success: boolean;
+  deleted_count: number;
+  message: string;
+}> => {
+  const response = await apiClient.delete<{
+    success: boolean;
+    deleted_count: number;
+    message: string;
+  }>('/assessments');
   return response.data;
 };
 
@@ -131,18 +176,18 @@ export const SEVERITY_BASELINES: Record<
 > = {
   undamaged: {
     authorized: {
-      fee: 1500,
+      fee: 0,
       parts: 0,
       labor: 0,
-      days: 1,
-      scope: 'Standard multi-point safety & body inspection. No repairs required.',
+      days: 0,
+      scope: 'Zero visible exterior damage detected. Vehicle body and panels appear completely intact. Parts, labor, and repair costs are strictly ₹0.',
     },
     local: {
-      fee: 500,
+      fee: 0,
       parts: 0,
       labor: 0,
-      days: 1,
-      scope: 'Visual inspection. Panel and paintwork intact.',
+      days: 0,
+      scope: 'Zero visible exterior damage detected. Vehicle body and panels appear completely intact. Parts, labor, and repair costs are strictly ₹0.',
     },
   },
   minor: {
@@ -201,18 +246,21 @@ export const calculateCostEstimate = (
 ): ComparativeCostEstimate => {
   const mult = VEHICLE_MULTIPLIERS[category].multiplier;
   const base = SEVERITY_BASELINES[severity];
+  const isUndamaged = severity === 'undamaged';
 
-  const authParts = Math.round(base.authorized.parts * mult);
-  const authLabor = Math.round(base.authorized.labor * mult);
-  const authFee = Math.round(base.authorized.fee * mult);
+  const authParts = isUndamaged ? 0 : Math.round(base.authorized.parts * mult);
+  const authLabor = isUndamaged ? 0 : Math.round(base.authorized.labor * mult);
+  const authFee = isUndamaged ? 0 : Math.round(base.authorized.fee * mult);
   const authTotal = authParts + authLabor + authFee;
+  const authDays = isUndamaged ? 0 : base.authorized.days;
 
-  const localParts = Math.round(base.local.parts * mult);
-  const localLabor = Math.round(base.local.labor * mult);
-  const localFee = Math.round(base.local.fee * mult);
+  const localParts = isUndamaged ? 0 : Math.round(base.local.parts * mult);
+  const localLabor = isUndamaged ? 0 : Math.round(base.local.labor * mult);
+  const localFee = isUndamaged ? 0 : Math.round(base.local.fee * mult);
   const localTotal = localParts + localLabor + localFee;
+  const localDays = isUndamaged ? 0 : base.local.days;
 
-  const savingsAmount = authTotal - localTotal;
+  const savingsAmount = isUndamaged ? 0 : Math.max(0, authTotal - localTotal);
   const savingsPercentage = authTotal > 0 ? (savingsAmount / authTotal) * 100 : 0;
 
   const authItem: CostEstimateItem = {
@@ -220,7 +268,7 @@ export const calculateCostEstimate = (
     parts_cost: authParts,
     labor_cost: authLabor,
     total_cost: authTotal,
-    turnaround_days: base.authorized.days,
+    turnaround_days: authDays,
     repair_scope: base.authorized.scope,
   };
 
@@ -229,11 +277,43 @@ export const calculateCostEstimate = (
     parts_cost: localParts,
     labor_cost: localLabor,
     total_cost: localTotal,
-    turnaround_days: base.local.days,
+    turnaround_days: localDays,
     repair_scope: base.local.scope,
   };
 
-  const isRepairRequired = severity !== 'undamaged';
+  const isRepairRequired = !isUndamaged;
+  const compulsoryDeductible = category === 'suv' || category === 'luxury' ? 2000 : 1000;
+
+  let insuranceGuidance;
+  if (isUndamaged) {
+    insuranceGuidance = {
+      recommendation: 'no_claim_needed' as const,
+      headline: 'No Insurance Claim Required',
+      summary: 'Zero visible exterior damage detected. Your No Claim Bonus (NCB) remains 100% protected.',
+      compulsory_deductible_inr: 0,
+    };
+  } else if (severity === 'minor' || authTotal <= 18000) {
+    insuranceGuidance = {
+      recommendation: 'pay_out_of_pocket' as const,
+      headline: 'Consider Out-of-Pocket Repair (Protect NCB)',
+      summary: `With an estimated local workshop outlay of ₹${localTotal.toLocaleString('en-IN')} vs. compulsory deductible (₹${compulsoryDeductible.toLocaleString('en-IN')}) and typical 20%–50% NCB loss on renewal, paying out-of-pocket is usually more economical than filing an insurance claim.`,
+      compulsory_deductible_inr: compulsoryDeductible,
+    };
+  } else if (severity === 'moderate') {
+    insuranceGuidance = {
+      recommendation: 'claim_recommended' as const,
+      headline: 'Comprehensive / Zero-Dep Insurance Claim Recommended',
+      summary: `Multi-panel OEM repairs (₹${authTotal.toLocaleString('en-IN')}) significantly exceed standard NCB renewal savings. Filing a claim at an Authorized Dealership is financially preferable; Zero-Depreciation add-on minimizes out-of-pocket parts depreciation.`,
+      compulsory_deductible_inr: compulsoryDeductible,
+    };
+  } else {
+    insuranceGuidance = {
+      recommendation: 'claim_strongly_recommended' as const,
+      headline: 'Immediate Insurance Claim & Authorized Survey Required',
+      summary: `Major structural/multi-panel damage (₹${authTotal.toLocaleString('en-IN')}) requires an authorized dealership survey and formal insurer loss assessment before repair authorization.`,
+      compulsory_deductible_inr: compulsoryDeductible,
+    };
+  }
 
   return {
     currency: 'INR',
@@ -242,14 +322,15 @@ export const calculateCostEstimate = (
     severity,
     is_repair_required: isRepairRequired,
     estimate_type: isRepairRequired ? 'repair_estimate' : 'inspection_only',
-    comparison_label: isRepairRequired ? 'Potential Repair Savings' : 'Inspection Fee Difference',
+    comparison_label: isRepairRequired ? 'Potential Repair Savings' : 'Zero Visible Damage',
     summary_notes: isRepairRequired
       ? 'Indicative algorithmic repair estimate calibrated to vehicle segment multiplier.'
-      : 'No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0).',
+      : 'Zero visible exterior damage detected. Vehicle body and panels appear completely intact. Parts, labor, and repair costs are strictly ₹0.',
     authorized: authItem,
     local: localItem,
     savings_amount: savingsAmount,
     savings_percentage: Math.round(savingsPercentage * 10) / 10,
+    insurance_guidance: insuranceGuidance,
     pricing_basis: 'Client-side fallback baseline matrix',
     estimate_disclaimer:
       'Estimates are indicative algorithmic calculations for comparative analysis.',

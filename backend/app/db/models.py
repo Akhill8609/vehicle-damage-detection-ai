@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-from sqlalchemy import Boolean, Column, DateTime, Float, JSON, String
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, JSON, String
 from app.db.session import Base
 
 
@@ -47,6 +47,12 @@ class AssessmentRecord(Base):
     visual_severity = Column(String(32), nullable=True)
     decision_source = Column(String(64), nullable=True, default="hybrid_cnn_vlm_ensemble")
 
+    # Computer Vision Explainability & Walkaround Video Additions
+    gradcam_path = Column(String(512), nullable=True)
+    video_duration_sec = Column(Float, nullable=True)
+    frames_analyzed = Column(Integer, nullable=True)
+    keyframes_json = Column(JSON, nullable=True)
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "success": True,
@@ -56,6 +62,11 @@ class AssessmentRecord(Base):
             "filename": self.image_filename,
             "image_filename": self.image_filename,
             "image_path": self.image_path,
+            "gradcam_path": self.gradcam_path,
+            "gradcam_url": f"/api/v1/assessments/{self.id}/gradcam" if self.gradcam_path else None,
+            "video_duration_sec": self.video_duration_sec,
+            "frames_analyzed": self.frames_analyzed,
+            "keyframes": self.keyframes_json or [],
             "timestamp": self.created_at.isoformat() if self.created_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "vehicle_id": self.vehicle_id,

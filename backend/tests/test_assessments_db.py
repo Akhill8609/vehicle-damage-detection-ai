@@ -43,8 +43,14 @@ def test_upload_image_persists_to_sqlite():
     assert data["vehicle_category"] == "sedan"
     assert "estimates" in data
     assert data["estimates"]["currency"] == "INR"
-    assert data["estimates"]["authorized"]["total_cost"] > 0
-    assert data["estimates"]["local"]["total_cost"] > 0
+    assert data["estimates"]["authorized"]["total_cost"] >= 0
+    assert data["estimates"]["local"]["total_cost"] >= 0
+    if data["predicted_class"] == "undamaged":
+        assert data["estimates"]["authorized"]["total_cost"] == 0
+        assert data["estimates"]["local"]["total_cost"] == 0
+        assert data["estimates"]["authorized"]["parts_cost"] == 0
+        assert data["estimates"]["authorized"]["labor_cost"] == 0
+        assert data["estimates"]["authorized"]["turnaround_days"] == 0
 
     # Verify retrieval via GET /api/v1/assessments/{id}
     fetch_resp = client.get(f"/api/v1/assessments/{assessment_id}")
@@ -122,3 +128,52 @@ def test_standalone_cost_calculation_invalid_input():
         json={"severity": "catastrophic", "vehicle_category": "submarine"},
     )
     assert resp.status_code == 400
+
+
+def test_delete_assessment_by_id_and_file_cleanup():
+    # 1. Create an assessment
+    img_bytes = create_test_image_bytes()
+    resp = client.post(
+        "/api/v1/assessments/upload-image",
+        files={"file": ("to_delete.jpg", img_bytes, "image/jpeg")},
+        data={"vehicle_category": "sedan", "vehicle_id": "DEL-ID-123", "vehicle_make_model": "Honda City"},
+    )
+    assert resp.status_code == 200
+    aid = resp.json()["assessment_id"]
+
+    # 2. Verify it exists
+    get_resp = client.get(f"/api/v1/assessments/{aid}")
+    assert get_resp.status_code == 200
+
+    # 3. Delete by ID
+    del_resp = client.delete(f"/api/v1/assessments/{aid}")
+    assert del_resp.status_code == 200
+    del_data = del_resp.json()
+    assert del_data["success"] is True
+    assert del_data["deleted_id"] == aid
+
+    # 4. Verify 404 on subsequent GET
+    get_after = client.get(f"/api/v1/assessments/{aid}")
+    assert get_after.status_code == 404
+
+
+def test_delete_all_assessments_clears_db():
+    # 1. Ensure at least one record exists
+    img_bytes = create_test_image_bytes()
+    client.post(
+        "/api/v1/assessments/upload-image",
+        files={"file": ("to_clear.jpg", img_bytes, "image/jpeg")},
+        data={"vehicle_category": "suv", "vehicle_id": "CLEAR-101", "vehicle_make_model": "Tata Harrier"},
+    )
+
+    # 2. Call DELETE /api/v1/assessments
+    del_resp = client.delete("/api/v1/assessments")
+    assert del_resp.status_code == 200
+    del_data = del_resp.json()
+    assert del_data["success"] is True
+    assert del_data["deleted_count"] >= 1
+
+    # 3. Verify list is now empty
+    list_resp = client.get("/api/v1/assessments")
+    assert list_resp.status_code == 200
+    assert list_resp.json() == []

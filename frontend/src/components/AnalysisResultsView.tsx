@@ -5,11 +5,9 @@ import {
   VehicleCategory,
 } from '../types';
 import { SeverityBadge } from './Badge';
-import { downloadReportPdf } from '../api';
+import { downloadReportPdf, API_BASE_URL, deleteAssessment } from '../api';
 import {
   Layers,
-  ArrowRight,
-  Calculator,
   RefreshCw,
   Info,
   Car,
@@ -20,8 +18,15 @@ import {
   Clock,
   AlertCircle,
   ShieldCheck,
+  ShieldAlert,
   Wrench,
   CheckCircle2,
+  Eye,
+  Flame,
+  Columns,
+  Video,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface AnalysisResultsViewProps {
@@ -32,18 +37,60 @@ interface AnalysisResultsViewProps {
     category: VehicleCategory;
     previewUrl?: string;
   };
-  onViewCostComparison: () => void;
   onNewInspection: () => void;
+  onInspectionDeleted?: () => void;
 }
 
 export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
   assessment,
   vehicleInfo,
-  onViewCostComparison,
   onNewInspection,
+  onInspectionDeleted,
 }) => {
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'original' | 'gradcam' | 'split'>('original');
+  const [selectedKeyframeIndex, setSelectedKeyframeIndex] = useState<number | null>(null);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  const handleDeleteInspection = async () => {
+    if (!assessment.assessment_id) return;
+    try {
+      setIsDeleting(true);
+      await deleteAssessment(assessment.assessment_id);
+      setIsConfirmDeleteOpen(false);
+      if (onInspectionDeleted) {
+        onInspectionDeleted();
+      }
+    } catch (err: any) {
+      console.error('Failed to delete assessment:', err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const backendHost = API_BASE_URL.replace('/api/v1', '');
+  const isVideoAssessment =
+    assessment.media_type === 'video' || (assessment.keyframes && assessment.keyframes.length > 0);
+  const keyframes = assessment.keyframes || [];
+
+  const activeKeyframe =
+    selectedKeyframeIndex !== null && keyframes[selectedKeyframeIndex]
+      ? keyframes[selectedKeyframeIndex]
+      : null;
+
+  const originalImageUrl = activeKeyframe
+    ? `${backendHost}${activeKeyframe.url}`
+    : assessment.image_path
+    ? `${backendHost}/${assessment.image_path}`
+    : vehicleInfo.previewUrl;
+
+  const gradcamImageUrl = assessment.gradcam_url
+    ? `${backendHost}${assessment.gradcam_url}`
+    : assessment.gradcam_path
+    ? `${backendHost}/${assessment.gradcam_path}`
+    : null;
 
   const classes: SeverityClass[] = ['undamaged', 'minor', 'moderate', 'severe'];
   const probs = assessment.class_probabilities || {};
@@ -179,14 +226,13 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
             </button>
 
             <button
-              onClick={onViewCostComparison}
-              className="text-xs text-white bg-cobalt-600 hover:bg-cobalt-500 px-4 py-2 rounded-xl font-semibold shadow-lg shadow-cobalt-600/25 transition-colors flex items-center gap-1.5"
+              onClick={() => setIsConfirmDeleteOpen(true)}
+              disabled={isDeleting}
+              className="text-xs text-rose-300 hover:text-white bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 px-3.5 py-2 rounded-xl font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              title="Delete this inspection permanently"
             >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>
-                {isUndamaged ? 'Inspection Fee Matrix' : 'Repair Economics Engine'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-cobalt-200" />
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Inspection</span>
             </button>
           </div>
         </div>
@@ -291,39 +337,291 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
         </div>
       </div>
 
-      {/* Main Analysis Body: Evaluated Photograph & Softmax Probabilities */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Evaluated Vehicle Photograph (6 cols) */}
-        <div className="lg:col-span-6 surface-card rounded-2xl p-6 border border-white/10 bg-[#121924] space-y-3.5">
-          <div className="flex items-center justify-between pb-2 border-b border-white/10">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/60 flex items-center gap-2">
-              <Car className="w-4 h-4 text-cobalt-400" />
-              Evaluated Vehicle Photograph
-            </span>
-            <span className="text-[11px] font-mono text-white/40">Processed Tensor</span>
+      {/* Detected Damaged Panels & Visual Findings Card */}
+      <div className="surface-card rounded-2xl p-5 border border-white/10 bg-[#121924] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+          <span className="text-xs font-bold uppercase tracking-wider text-white/70 flex items-center gap-2">
+            <Wrench className="w-4 h-4 text-cobalt-400" />
+            Detected Damaged Panels & Visual Inspection
+          </span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 text-white/50 border border-white/10">
+            {isHybridEnsemble ? 'High-Resolution Multi-Zone Assessment' : 'Local Multi-Crop Verification'}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {assessment.damaged_panels && assessment.damaged_panels.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {assessment.damaged_panels.map((panel) => (
+                  <span
+                    key={panel}
+                    className="text-[11px] font-medium font-mono px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 flex items-center gap-1.5"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    {panel.replace(/_/g, ' ').toUpperCase()}
+                  </span>
+                ))}
+              </div>
+              {assessment.damage_observations && (
+                <div className="bg-white/[0.02] p-3.5 rounded-xl border border-white/5 text-xs text-white/80 leading-relaxed font-sans">
+                  <span className="text-white/40 text-[10px] uppercase font-mono block mb-1">
+                    Visual Panel Observations:
+                  </span>
+                  {assessment.damage_observations}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/20 text-xs text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                <strong>All Visible Exterior Panels Intact:</strong> Zero structural creases, panel deformation, cracks, deep scratches, or bumper detachment observed on visible surfaces.
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* OpenCV Video Walkaround Keyframe Strip (When Media Type is Video) */}
+      {isVideoAssessment && keyframes.length > 0 && (
+        <div className="surface-card rounded-2xl p-5 border border-white/10 bg-[#121924] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-cobalt-500/10 border border-cobalt-500/20 text-cobalt-400">
+                <Video className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-white">
+                  OpenCV Walkaround Keyframe Strip
+                </span>
+                <span className="text-[11px] text-white/50 block font-mono">
+                  {keyframes.length} temporal bins • Laplacian sharpness filtering (motion blur rejection)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] font-mono text-white/60">
+              {assessment.video_duration_sec && (
+                <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+                  Duration: {assessment.video_duration_sec.toFixed(1)}s
+                </span>
+              )}
+              {assessment.frames_analyzed && (
+                <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+                  Analyzed: {assessment.frames_analyzed} frames
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="rounded-xl overflow-hidden bg-[#05080d] border border-white/15 flex items-center justify-center min-h-[260px] max-h-[340px]">
-            {vehicleInfo.previewUrl ? (
-              <img
-                src={vehicleInfo.previewUrl}
-                alt="Analyzed vehicle"
-                className="max-h-[340px] w-full object-contain"
-              />
-            ) : (
-              <div className="text-center p-6 text-white/40 space-y-1">
-                <Car className="w-10 h-10 mx-auto text-white/30" />
-                <p className="text-xs">Photograph processed via API stream payload</p>
+          {/* Horizontal Keyframe Ribbon */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-1">
+            {keyframes.map((kf, idx) => {
+              const isSelected = selectedKeyframeIndex === idx;
+              const isPeak = kf.keyframe_number === assessment.peak_keyframe_number;
+              const frameUrl = `${backendHost}${kf.url}`;
+
+              return (
+                <button
+                  key={kf.keyframe_number || idx}
+                  type="button"
+                  onClick={() => setSelectedKeyframeIndex(isSelected ? null : idx)}
+                  className={`relative rounded-xl overflow-hidden border text-left transition-all p-2 bg-[#0a0f18] flex flex-col space-y-2 group ${
+                    isSelected
+                      ? 'border-cobalt-400 ring-2 ring-cobalt-500/50 bg-[#101726]'
+                      : isPeak
+                      ? 'border-amber-500/40 hover:border-amber-400'
+                      : 'border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  <div className="relative w-full h-24 rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                    <img
+                      src={frameUrl}
+                      alt={`Keyframe ${kf.keyframe_number}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                    />
+                    <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[9px] font-mono text-white font-medium">
+                      {kf.timestamp_sec.toFixed(1)}s
+                    </div>
+                    {isPeak && (
+                      <div className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-amber-500/80 backdrop-blur-md text-[9px] font-mono font-bold text-black uppercase">
+                        Peak
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 w-full text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-white/60 text-[10px]">
+                        Frame {kf.keyframe_number}
+                      </span>
+                      <span className="font-mono text-[9px] text-white/40">
+                        Lap: {kf.sharpness_score.toFixed(0)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="capitalize font-semibold text-white text-[11px]">
+                        {kf.predicted_class}
+                      </span>
+                      <span className="font-mono text-white/50 text-[10px]">
+                        {(kf.confidence * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Main Analysis Body: Evaluated Photograph & Softmax Probabilities */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Evaluated Vehicle Photograph / Grad-CAM Heatmap (6 cols) */}
+        <div className="lg:col-span-6 surface-card rounded-2xl p-6 border border-white/10 bg-[#121924] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+            <span className="text-xs font-bold uppercase tracking-wider text-white/70 flex items-center gap-2">
+              <Car className="w-4 h-4 text-cobalt-400" />
+              {activeKeyframe
+                ? `Keyframe ${activeKeyframe.keyframe_number} (${activeKeyframe.timestamp_sec.toFixed(1)}s)`
+                : 'Evaluated Vehicle Media'}
+            </span>
+
+            {/* View Mode Toggle Pill (Original | Grad-CAM | Split) */}
+            {gradcamImageUrl && (
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0a0f18] border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('original')}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                    viewMode === 'original'
+                      ? 'bg-cobalt-600 text-white shadow-sm'
+                      : 'text-white/60 hover:text-white'
+                  }`}
+                  title="View original photographic tensor"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Original</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('gradcam')}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                    viewMode === 'gradcam'
+                      ? 'bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-sm'
+                      : 'text-white/60 hover:text-white'
+                  }`}
+                  title="View OpenCV Grad-CAM explainability heatmap"
+                >
+                  <Flame className="w-3 h-3 text-amber-200" />
+                  <span>Grad-CAM</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('split')}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                    viewMode === 'split'
+                      ? 'bg-cobalt-600 text-white shadow-sm'
+                      : 'text-white/60 hover:text-white'
+                  }`}
+                  title="Side-by-side comparison"
+                >
+                  <Columns className="w-3 h-3" />
+                  <span>Split</span>
+                </button>
               </div>
             )}
           </div>
+
+          {/* Media Viewport */}
+          <div className="rounded-xl overflow-hidden bg-[#05080d] border border-white/15 min-h-[260px] max-h-[360px] flex items-center justify-center p-1">
+            {viewMode === 'split' && gradcamImageUrl ? (
+              <div className="grid grid-cols-2 gap-1.5 w-full h-full max-h-[350px]">
+                <div className="relative rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                  <img
+                    src={originalImageUrl || ''}
+                    alt="Original"
+                    className="max-h-[340px] w-full object-contain"
+                  />
+                  <span className="absolute bottom-1.5 left-1.5 text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/70 text-white/80">
+                    Original
+                  </span>
+                </div>
+                <div className="relative rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                  <img
+                    src={gradcamImageUrl}
+                    alt="Grad-CAM"
+                    className="max-h-[340px] w-full object-contain"
+                  />
+                  <span className="absolute bottom-1.5 left-1.5 text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/70 text-amber-300">
+                    Grad-CAM
+                  </span>
+                </div>
+              </div>
+            ) : viewMode === 'gradcam' && gradcamImageUrl ? (
+              <div className="relative w-full flex items-center justify-center">
+                <img
+                  src={gradcamImageUrl}
+                  alt="Grad-CAM Damage Heatmap"
+                  className="max-h-[340px] w-full object-contain"
+                />
+                <span className="absolute top-2 right-2 text-[10px] font-mono px-2 py-0.5 rounded bg-black/80 border border-amber-500/40 text-amber-300 font-semibold flex items-center gap-1">
+                  <Flame className="w-3 h-3 text-amber-400" />
+                  MobileNetV2 Grad-CAM Heatmap
+                </span>
+              </div>
+            ) : originalImageUrl ? (
+              <div className="relative w-full flex items-center justify-center">
+                <img
+                  src={originalImageUrl}
+                  alt="Analyzed vehicle"
+                  className="max-h-[340px] w-full object-contain"
+                />
+                {activeKeyframe && (
+                  <span className="absolute top-2 left-2 text-[10px] font-mono px-2 py-0.5 rounded bg-black/70 text-white/80">
+                    Walkaround Frame #{activeKeyframe.keyframe_number}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="text-center p-6 text-white/40 space-y-1">
+                <Car className="w-10 h-10 mx-auto text-white/30" />
+                <p className="text-xs">Media processed directly via API tensor stream</p>
+              </div>
+            )}
+          </div>
+
+          {/* Grad-CAM Explainability Colorbar & Caption */}
+          {gradcamImageUrl && (
+            <div className="p-3 rounded-xl bg-[#0a0f18] border border-white/10 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-mono text-white/50">
+                <span className="flex items-center gap-1 text-sky-400">
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  Low Salience (Intact Panel)
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="w-2 h-2 rounded-full bg-yellow-400" />
+                  Moderate
+                </span>
+                <span className="flex items-center gap-1 text-rose-400 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  Peak Activation (Damage Region)
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-gradient-to-r from-blue-600 via-yellow-400 to-rose-600" />
+              <p className="text-[10px] text-white/50 leading-relaxed font-sans">
+                MobileNetV2 final convolutional layer (<code>out_relu</code> 7×7×1280) gradient attribution computed via <code>tf.GradientTape</code>. Warmer colors reveal the spatial pixels driving the severity classification.
+              </p>
+            </div>
+          )}
 
           <div className="text-xs text-white/50 flex items-center justify-between pt-1">
             <span className="truncate pr-2 font-mono">
               Filename: <strong className="text-white">{assessment.filename}</strong>
             </span>
             <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded bg-white/10 text-white/80 border border-white/15 shrink-0">
-              Calibrated Inference
+              {isVideoAssessment ? 'Walkaround Keyframe' : 'Calibrated Inference'}
             </span>
           </div>
         </div>
@@ -458,22 +756,133 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
             )}
           </div>
 
-          {/* Undamaged Clarity Callout */}
+          {/* Undamaged Clean Vehicle Certificate */}
           {isUndamaged && (
-            <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-200 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block font-semibold text-emerald-300">
-                  Zero Vehicle Repair Required (Undamaged Verdict)
-                </strong>
-                <span className="text-emerald-200/80 leading-relaxed text-[11px]">
-                  The model detected zero structural or body panel deformation.
-                  The amounts below reflect standard multi-point safety & body inspection assessment fees only.
-                  Parts replacement and repair labor costs are strictly ₹0.
+            <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-emerald-950/60 via-[#0a1f18] to-[#121924] border border-emerald-500/40 text-xs text-emerald-200 space-y-3 shadow-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40">
+                    <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm sm:text-base font-bold text-emerald-300">
+                      Zero Visible Damage — Intact Vehicle Certificate
+                    </h4>
+                    <p className="text-[11px] text-emerald-300/70 font-mono">
+                      MobileNetV2 Multi-Crop & Visual Verification: 100% Intact
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase">
+                  Pristine Body
                 </span>
+              </div>
+              <p className="text-xs text-emerald-200/90 leading-relaxed">
+                Computer Vision multi-crop analysis and high-resolution visual inspection confirm that all visible exterior body panels, lamps, bumpers, and glazing are completely intact. <strong>No replacement parts, panel beating, or paintwork required.</strong> Repair costs are strictly ₹0.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-500/20 font-mono text-[11px]">
+                <div className="p-2 rounded-lg bg-black/40 border border-emerald-500/20">
+                  <span className="text-white/40 block text-[10px]">Authorized Outlay</span>
+                  <span className="text-sm font-bold text-emerald-400">₹0</span>
+                </div>
+                <div className="p-2 rounded-lg bg-black/40 border border-emerald-500/20">
+                  <span className="text-white/40 block text-[10px]">Multibrand Outlay</span>
+                  <span className="text-sm font-bold text-emerald-400">₹0</span>
+                </div>
+                <div className="p-2 rounded-lg bg-black/40 border border-emerald-500/20">
+                  <span className="text-white/40 block text-[10px]">Turnaround Time</span>
+                  <span className="text-sm font-bold text-white">0 Days</span>
+                </div>
+                <div className="p-2 rounded-lg bg-black/40 border border-emerald-500/20">
+                  <span className="text-white/40 block text-[10px]">No Claim Bonus</span>
+                  <span className="text-sm font-bold text-emerald-400">100% Protected</span>
+                </div>
               </div>
             </div>
           )}
+
+          {/* Indian Motor Insurance Claim Advisor Card */}
+          {(() => {
+            const guidance = estimates.insurance_guidance || {
+              recommendation: isUndamaged
+                ? 'no_claim_needed'
+                : estimates.authorized.total_cost <= 18000
+                ? 'pay_out_of_pocket'
+                : overallSeverity === 'moderate'
+                ? 'claim_recommended'
+                : 'claim_strongly_recommended',
+              headline: isUndamaged
+                ? 'No Insurance Claim Required'
+                : estimates.authorized.total_cost <= 18000
+                ? 'Consider Out-of-Pocket Repair (Protect NCB)'
+                : overallSeverity === 'moderate'
+                ? 'Comprehensive / Zero-Dep Insurance Claim Recommended'
+                : 'Immediate Insurance Claim & Authorized Survey Required',
+              summary: isUndamaged
+                ? 'Zero visible exterior damage detected. Your No Claim Bonus (NCB) remains 100% protected.'
+                : estimates.authorized.total_cost <= 18000
+                ? `Estimated workshop outlay (₹${estimates.local.total_cost.toLocaleString('en-IN')}) vs. compulsory deductible (₹${(vehicleInfo.category === 'suv' || vehicleInfo.category === 'luxury' ? 2000 : 1000).toLocaleString('en-IN')}) makes paying out-of-pocket more economical than losing your 20%–50% NCB renewal discount.`
+                : overallSeverity === 'moderate'
+                ? `Multi-panel OEM repairs (₹${estimates.authorized.total_cost.toLocaleString('en-IN')}) exceed typical NCB renewal savings. Filing a comprehensive claim at an Authorized Dealership is recommended.`
+                : `Major impact damage (₹${estimates.authorized.total_cost.toLocaleString('en-IN')}) requires immediate authorized dealership survey and formal insurer loss assessment.`,
+              compulsory_deductible_inr: isUndamaged ? 0 : (vehicleInfo.category === 'suv' || vehicleInfo.category === 'luxury' ? 2000 : 1000),
+            };
+
+            const recColors = {
+              no_claim_needed: {
+                bg: 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300',
+                badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+                icon: <ShieldCheck className="w-5 h-5 text-emerald-400" />,
+              },
+              pay_out_of_pocket: {
+                bg: 'bg-sky-950/40 border-sky-500/30 text-sky-200',
+                badge: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+                icon: <Info className="w-5 h-5 text-sky-400" />,
+              },
+              claim_recommended: {
+                bg: 'bg-amber-950/40 border-amber-500/30 text-amber-200',
+                badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                icon: <AlertCircle className="w-5 h-5 text-amber-400" />,
+              },
+              claim_strongly_recommended: {
+                bg: 'bg-rose-950/40 border-rose-500/30 text-rose-200',
+                badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                icon: <ShieldAlert className="w-5 h-5 text-rose-400" />,
+              },
+            };
+
+            const styling = recColors[guidance.recommendation as keyof typeof recColors] || recColors.claim_recommended;
+
+            return (
+              <div className={`p-4 sm:p-5 rounded-2xl border ${styling.bg} space-y-2.5 backdrop-blur-sm`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {styling.icon}
+                    <h4 className="text-sm font-bold text-white">
+                      Indian Motor Insurance Claim Advisor
+                    </h4>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full border ${styling.badge}`}>
+                    {guidance.recommendation.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-white/90">
+                  {guidance.headline}
+                </p>
+                <p className="text-xs text-white/70 leading-relaxed">
+                  {guidance.summary}
+                </p>
+                <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between text-[11px] text-white/60 font-mono">
+                  <span>
+                    IRDAI Compulsory Deductible: <strong className="text-white">₹{guidance.compulsory_deductible_inr.toLocaleString('en-IN')}</strong>
+                  </span>
+                  <span>
+                    NCB Status: <strong className="text-emerald-400">{isUndamaged ? '100% Protected' : 'Preserve or Claim based on outlay'}</strong>
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Authorized Dealership Card */}
@@ -583,13 +992,63 @@ export const AnalysisResultsView: React.FC<AnalysisResultsViewProps> = ({
             <span className="text-[11px] text-white/40 max-w-sm">
               * Indicative baseline calculation calibrated to vehicle segment ({estimates.category_multiplier.toFixed(2)}× multiplier).
             </span>
-            <button
-              onClick={onViewCostComparison}
-              className="text-xs text-cobalt-400 hover:text-cobalt-300 font-semibold inline-flex items-center gap-1 transition-colors"
-            >
-              <span>{isUndamaged ? 'Configure Inspection Fee Matrix' : 'Explore Detailed Cost Breakdown'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <span className="text-xs font-mono text-emerald-400 font-medium px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Trained Indian Car ML Model Calibrated</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal: Delete Inspection */}
+      {isConfirmDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-[#121924] border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white">Delete Inspection?</h3>
+                <p className="text-xs text-white/50 font-mono">
+                  {vehicleInfo.id} • {assessment.assessment_id?.slice(0, 8)}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-white/70 leading-relaxed">
+              Are you sure you want to permanently delete this inspection record?
+              This action will remove the record from SQLite database and wipe the stored photo, Grad-CAM heatmap, keyframes, and generated PDF reports.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsConfirmDeleteOpen(false)}
+                disabled={isDeleting}
+                className="px-3.5 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-white/80 hover:text-white transition-all disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteInspection}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-lg shadow-rose-600/25 flex items-center gap-1.5 transition-all disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Permanently</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

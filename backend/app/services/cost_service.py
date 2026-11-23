@@ -43,18 +43,18 @@ DEFAULT_COST_MATRIX: Dict[str, Any] = {
     "severity_baselines": {
         "undamaged": {
             "authorized": {
-                "inspection_fee": 1500,
+                "inspection_fee": 0,
                 "parts_cost": 0,
                 "labor_cost": 0,
-                "turnaround_days": 1,
-                "recommended_action": "Standard multi-point safety & body inspection. No repairs required.",
+                "turnaround_days": 0,
+                "recommended_action": "Zero visible exterior damage detected. No repair or replacement required.",
             },
             "local": {
-                "inspection_fee": 500,
+                "inspection_fee": 0,
                 "parts_cost": 0,
                 "labor_cost": 0,
-                "turnaround_days": 1,
-                "recommended_action": "Visual inspection. Panel and paintwork intact.",
+                "turnaround_days": 0,
+                "recommended_action": "Zero visible exterior damage detected. No repair or replacement required.",
             },
         },
         "minor": {
@@ -113,6 +113,18 @@ ESTIMATE_DISCLAIMER = (
     "Repair Cost ML Model and calibrated automotive parameters. They do not constitute binding commercial "
     "quotations, formal insurance claim adjustments, or physical component defect verifications."
 )
+
+PANEL_COMPLEXITY_WEIGHTS: Dict[str, float] = {
+    "chassis_structural": 1.35,
+    "headlamp": 1.25,
+    "windshield": 1.20,
+    "bonnet_hood": 1.15,
+    "front_bumper": 1.15,
+    "rear_bumper": 1.10,
+    "quarter_panel": 1.10,
+    "fender": 1.05,
+    "door": 1.05,
+}
 
 
 class RepairCostService:
@@ -195,55 +207,87 @@ class RepairCostService:
         # Clean model string: remove common generic words like 'sedan', 'car', 'facelift'
         m_tokens = set(re.findall(r"[a-z0-9]+", m_norm))
 
+        GENERIC_TOKENS = {"class", "series", "gran", "limousine", "sedan", "suv", "car", "facelift", "edition", "plus", "pro", "max"}
+        m_distinct = m_tokens - GENERIC_TOKENS
+
         if self._catalog_df is not None and not self._catalog_df.empty:
-            # Priority 1: Brand AND Model Match with strict model token similarity
+            # Priority 1: Brand AND Model Match with ranked similarity and generic token suppression
             if b_norm and m_norm:
                 brand_subset = self._catalog_df[
                     self._catalog_df["brand"].str.lower().str.contains(b_norm, regex=False)
                     | self._catalog_df["brand"].apply(lambda b: b.lower() in b_norm)
                 ]
 
+                best_row = None
+                best_score = -1.0
+
                 for _, row in brand_subset.iterrows():
                     row_m_lower = str(row["model"]).lower()
-                    row_tokens = set(re.findall(r"[a-z0-9]+", row_m_lower))
+                    if row_m_lower == m_norm:
+                        # Exact model name match within brand
+                        best_row = row
+                        best_score = 10.0
+                        break
 
-                    # Strict token match or high string similarity
-                    token_overlap = m_tokens.intersection(row_tokens)
+                    row_tokens = set(re.findall(r"[a-z0-9]+", row_m_lower))
+                    row_distinct = row_tokens - GENERIC_TOKENS
+
+                    distinct_overlap = m_distinct.intersection(row_distinct)
                     sim_ratio = difflib.SequenceMatcher(None, m_norm, row_m_lower).ratio()
 
-                    if (token_overlap and any(len(t) >= 3 for t in token_overlap)) or sim_ratio >= 0.82:
-                        return {
-                            "brand": row["brand"],
-                            "model": row["model"],
-                            "body_segment": str(row["body_segment"]).lower(),
-                            "brand_tier": row["brand_tier"],
-                            "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
-                            "oem_parts_index": float(row["oem_parts_index"]),
-                            "labor_rate_index": float(row["labor_rate_index"]),
-                            "is_exact_catalog_match": True,
-                            "matched_display": f"{row['brand']} {row['model']}",
-                        }
+                    # Distinct non-generic token match heavily boosts score
+                    score = sim_ratio + (2.0 if distinct_overlap else 0.0)
+                    if score > best_score and (distinct_overlap or sim_ratio >= 0.82):
+                        best_score = score
+                        best_row = row
+
+                if best_row is not None and best_score >= 0.80:
+                    return {
+                        "brand": best_row["brand"],
+                        "model": best_row["model"],
+                        "body_segment": str(best_row["body_segment"]).lower(),
+                        "brand_tier": best_row["brand_tier"],
+                        "ex_showroom_lakhs": float(best_row["ex_showroom_lakhs"]),
+                        "oem_parts_index": float(best_row["oem_parts_index"]),
+                        "labor_rate_index": float(best_row["labor_rate_index"]),
+                        "is_exact_catalog_match": True,
+                        "matched_display": f"{best_row['brand']} {best_row['model']}",
+                    }
 
             # Priority 2: Global Model Name match across all brands (e.g. user gave 'Civic' without brand)
             if m_norm and len(m_norm) >= 3:
+                best_global_row = None
+                best_global_score = -1.0
+
                 for _, row in self._catalog_df.iterrows():
                     row_m_lower = str(row["model"]).lower()
+                    if row_m_lower == m_norm:
+                        best_global_row = row
+                        best_global_score = 10.0
+                        break
+
                     row_tokens = set(re.findall(r"[a-z0-9]+", row_m_lower))
-                    token_overlap = m_tokens.intersection(row_tokens)
+                    row_distinct = row_tokens - GENERIC_TOKENS
+                    distinct_overlap = m_distinct.intersection(row_distinct)
                     sim_ratio = difflib.SequenceMatcher(None, m_norm, row_m_lower).ratio()
 
-                    if (token_overlap and any(len(t) >= 4 for t in token_overlap)) or sim_ratio >= 0.85:
-                        return {
-                            "brand": row["brand"],
-                            "model": row["model"],
-                            "body_segment": str(row["body_segment"]).lower(),
-                            "brand_tier": row["brand_tier"],
-                            "ex_showroom_lakhs": float(row["ex_showroom_lakhs"]),
-                            "oem_parts_index": float(row["oem_parts_index"]),
-                            "labor_rate_index": float(row["labor_rate_index"]),
-                            "is_exact_catalog_match": True,
-                            "matched_display": f"{row['brand']} {row['model']}",
-                        }
+                    score = sim_ratio + (2.0 if distinct_overlap else 0.0)
+                    if score > best_global_score and (distinct_overlap or sim_ratio >= 0.85):
+                        best_global_score = score
+                        best_global_row = row
+
+                if best_global_row is not None and best_global_score >= 0.85:
+                    return {
+                        "brand": best_global_row["brand"],
+                        "model": best_global_row["model"],
+                        "body_segment": str(best_global_row["body_segment"]).lower(),
+                        "brand_tier": best_global_row["brand_tier"],
+                        "ex_showroom_lakhs": float(best_global_row["ex_showroom_lakhs"]),
+                        "oem_parts_index": float(best_global_row["oem_parts_index"]),
+                        "labor_rate_index": float(best_global_row["labor_rate_index"]),
+                        "is_exact_catalog_match": True,
+                        "matched_display": f"{best_global_row['brand']} {best_global_row['model']}",
+                    }
 
         # Priority 3: Model is genuinely absent from catalog -> DYNAMIC MARKET PROFILE
         # Calibrates by brand tier, body segment, and estimated ex-showroom price
@@ -251,18 +295,18 @@ class RepairCostService:
             "hatchback": {"ex": 6.5, "oem": 1.0, "labor": 1.0, "tier": "mass_market"},
             "sedan": {"ex": 11.5, "oem": 1.20, "labor": 1.15, "tier": "mid_market"},
             "suv": {"ex": 14.5, "oem": 1.35, "labor": 1.25, "tier": "mid_market"},
-            "luxury": {"ex": 75.0, "oem": 3.20, "labor": 2.50, "tier": "luxury"},
+            "luxury": {"ex": 95.0, "oem": 3.60, "labor": 2.80, "tier": "luxury"},
         }
         sdef = segment_defaults.get(clean_seg, segment_defaults["sedan"])
 
         # Determine price with sensible segment clamping
         segment_bounds = {
-            "hatchback": (5.0, 16.0),
-            "sedan": (8.0, 35.0),
+            "hatchback": (5.0, 18.0),
+            "sedan": (8.0, 40.0),
             "suv": (10.0, 65.0),
-            "luxury": (45.0, 150.0),
+            "luxury": (45.0, 360.0),
         }
-        p_min, p_max = segment_bounds.get(clean_seg, (8.0, 35.0))
+        p_min, p_max = segment_bounds.get(clean_seg, (8.0, 40.0))
         if estimated_ex_showroom_lakhs and estimated_ex_showroom_lakhs > 1.0:
             ex_price = max(p_min, min(p_max, float(estimated_ex_showroom_lakhs)))
         else:
@@ -274,9 +318,9 @@ class RepairCostService:
 
         if is_luxury_brand or clean_seg == "luxury" or brand_tier == "luxury" or ex_price >= 45.0:
             effective_tier = "luxury"
-            clean_seg = "luxury" if clean_seg != "suv" else "suv"
-            oem_calc = min(3.80, max(2.50, round(0.015 * ex_price + 1.80, 2)))
-            labor_calc = min(3.00, max(2.00, round(0.012 * ex_price + 1.50, 2)))
+            clean_seg = "luxury"
+            oem_calc = min(6.00, max(2.80, round(0.012 * ex_price + 2.20, 2)))
+            labor_calc = min(4.50, max(2.20, round(0.008 * ex_price + 1.80, 2)))
         elif brand_tier == "premium_mass" or ex_price >= 20.0:
             effective_tier = "premium_mass"
             oem_calc = min(2.00, max(1.30, round(0.020 * ex_price + 0.90, 2)))
@@ -301,6 +345,58 @@ class RepairCostService:
             "matched_display": f"{brand_display} {model_display} (Dynamic Market Profile)",
         }
 
+    def _generate_insurance_guidance(
+        self,
+        severity: str,
+        vehicle_category: str,
+        auth_total: int,
+        local_total: int,
+    ) -> Dict[str, Any]:
+        """
+        Computes deterministic Indian Motor Insurance Claim Advisor guidance.
+        Compares repair outlay against standard Indian IRDAI compulsory deductible and No Claim Bonus (NCB) loss.
+        """
+        clean_cat = vehicle_category.lower()
+        compulsory_deductible = 2000 if clean_cat in ["suv", "luxury"] else 1000
+
+        if severity == "undamaged":
+            return {
+                "recommendation": "no_claim_needed",
+                "headline": "No Insurance Claim Required",
+                "summary": "Zero visible exterior damage detected. Your No Claim Bonus (NCB) remains 100% protected.",
+                "compulsory_deductible_inr": 0,
+            }
+        elif severity == "minor" or auth_total <= 18000:
+            return {
+                "recommendation": "pay_out_of_pocket",
+                "headline": "Consider Out-of-Pocket Repair (Protect NCB)",
+                "summary": (
+                    f"With an estimated local workshop outlay of ₹{local_total:,} vs. compulsory deductible (₹{compulsory_deductible:,}) "
+                    f"and typical 20%–50% NCB loss on renewal, paying out-of-pocket is usually more economical than filing an insurance claim."
+                ),
+                "compulsory_deductible_inr": compulsory_deductible,
+            }
+        elif severity == "moderate":
+            return {
+                "recommendation": "claim_recommended",
+                "headline": "Comprehensive / Zero-Dep Insurance Claim Recommended",
+                "summary": (
+                    f"Multi-panel OEM repairs (₹{auth_total:,}) significantly exceed standard NCB renewal savings. "
+                    f"Filing a claim at an Authorized Dealership is financially preferable; Zero-Depreciation add-on minimizes out-of-pocket parts depreciation."
+                ),
+                "compulsory_deductible_inr": compulsory_deductible,
+            }
+        else:  # severe
+            return {
+                "recommendation": "claim_strongly_recommended",
+                "headline": "Immediate Insurance Claim & Authorized Survey Required",
+                "summary": (
+                    f"Major structural/multi-panel damage (₹{auth_total:,}) requires an authorized dealership survey "
+                    f"and formal insurer loss assessment before repair authorization."
+                ),
+                "compulsory_deductible_inr": compulsory_deductible,
+            }
+
     def calculate_repair_cost(
         self,
         severity: str,
@@ -312,6 +408,7 @@ class RepairCostService:
         damaged_panel_count: Optional[int] = None,
         estimated_ex_showroom_lakhs: Optional[float] = None,
         brand_tier: Optional[str] = None,
+        damaged_panels: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Authoritative calculation of comparative repair cost estimates.
@@ -361,6 +458,17 @@ class RepairCostService:
             default_panels = {"undamaged": 0, "minor": 1, "moderate": 3, "severe": 5}
             panel_count = default_panels.get(sev, 1)
 
+        # High-cost component complexity weighting
+        complexity_weight = 1.0
+        if damaged_panels and sev != "undamaged":
+            weights = [
+                PANEL_COMPLEXITY_WEIGHTS.get(str(p).strip().lower(), 1.0)
+                for p in damaged_panels
+                if p and str(p).strip()
+            ]
+            if weights:
+                complexity_weight = min(1.45, max(1.0, max(weights)))
+
         currency = self._matrix.get("currency", "INR")
         cat_info = categories.get(matched_segment, categories.get("sedan", {"multiplier": 1.25}))
         mult = float(cat_info.get("multiplier", 1.25))
@@ -396,62 +504,72 @@ class RepairCostService:
                 raw_local_labor = int(round(pred_local[2]))
 
                 if sev == "undamaged":
-                    auth_fee = max(1000, raw_auth_fee)
+                    auth_fee = 0
                     auth_parts = 0
                     auth_labor = 0
-                    local_fee = max(400, raw_local_fee)
+                    auth_total = 0
+                    local_fee = 0
                     local_parts = 0
                     local_labor = 0
+                    local_total = 0
+                    auth_days = 0
+                    local_days = 0
+                    savings_amount = 0
+                    savings_percentage = 0.0
+                    is_repair_required = False
+                    estimate_type = "inspection_only"
+                    comparison_label = "Zero Visible Damage"
+                    summary_notes = (
+                        "Zero visible exterior damage detected. Vehicle body and panels appear completely intact. "
+                        "Parts, labor, and repair costs are strictly ₹0."
+                    )
                 else:
                     auth_fee = max(1200, raw_auth_fee)
                     auth_parts = max(1800, raw_auth_parts)
                     auth_labor = max(2200, raw_auth_labor)
-                    local_fee = max(400, raw_local_fee)
-                    local_parts = max(900, raw_local_parts)
-                    local_labor = max(1300, raw_local_labor)
 
-                auth_total = auth_fee + auth_parts + auth_labor
-                local_total = local_fee + local_parts + local_labor
+                    if complexity_weight > 1.0:
+                        auth_parts = int(round(auth_parts * complexity_weight))
+                        auth_labor = int(round(auth_labor * complexity_weight))
 
-                # Insurance total loss cap: moderate repair <= 25% of vehicle value, severe repair <= 45% of vehicle value
-                ex_showroom_inr = vehicle_meta["ex_showroom_lakhs"] * 100000
-                if sev == "moderate":
-                    max_auth = int(round(min(350000 if matched_segment == "luxury" else 160000, ex_showroom_inr * 0.25)))
-                    if auth_total > max_auth:
-                        scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
-                        auth_parts = int(round(auth_parts * scale_down))
-                        auth_labor = int(round(auth_labor * scale_down))
-                        auth_total = auth_fee + auth_parts + auth_labor
-                elif sev == "severe":
-                    max_auth = int(round(min(850000 if matched_segment == "luxury" else 450000, ex_showroom_inr * 0.45)))
-                    if auth_total > max_auth:
-                        scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
-                        auth_parts = int(round(auth_parts * scale_down))
-                        auth_labor = int(round(auth_labor * scale_down))
-                        auth_total = auth_fee + auth_parts + auth_labor
+                    auth_total = auth_fee + auth_parts + auth_labor
 
-                # Ensure authorized total is strictly greater than multibrand total (multibrand stays 40%-55% lower)
-                if local_total >= auth_total or local_total > int(round(auth_total * 0.60)):
+                    # Insurance total loss cap: moderate repair <= 25% of vehicle value, severe repair <= 45% of vehicle value
+                    ex_showroom_inr = vehicle_meta["ex_showroom_lakhs"] * 100000
+                    if sev == "moderate":
+                        max_auth = int(round(ex_showroom_inr * 0.25))
+                        if auth_total > max_auth:
+                            scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                            auth_parts = int(round(auth_parts * scale_down))
+                            auth_labor = int(round(auth_labor * scale_down))
+                            auth_total = auth_fee + auth_parts + auth_labor
+                    elif sev == "severe":
+                        max_auth = int(round(ex_showroom_inr * 0.45))
+                        if auth_total > max_auth:
+                            scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
+                            auth_parts = int(round(auth_parts * scale_down))
+                            auth_labor = int(round(auth_labor * scale_down))
+                            auth_total = auth_fee + auth_parts + auth_labor
+
+                    # Ensure authorized total is strictly greater than multibrand total (multibrand stays 40%-55% lower)
+                    local_fee = int(round(auth_fee * 0.40))
                     local_parts = int(round(auth_parts * 0.48))
                     local_labor = int(round(auth_labor * 0.52))
-                    local_fee = int(round(auth_fee * 0.40))
                     local_total = local_fee + local_parts + local_labor
 
-                turnaround = {"undamaged": (1, 1), "minor": (2, 1), "moderate": (5, 3), "severe": (14, 8)}
-                auth_days, local_days = turnaround.get(sev, (3, 2))
+                    turnaround = {"minor": (2, 1), "moderate": (5, 3), "severe": (14, 8)}
+                    auth_days, local_days = turnaround.get(sev, (3, 2))
 
-                savings_amount = max(0, auth_total - local_total)
-                savings_percentage = round((savings_amount / auth_total) * 100.0, 2) if auth_total > 0 else 0.0
+                    savings_amount = max(0, auth_total - local_total)
+                    savings_percentage = round((savings_amount / auth_total) * 100.0, 2) if auth_total > 0 else 0.0
 
-                is_repair_required = (sev != "undamaged")
-                estimate_type = "repair_estimate" if is_repair_required else "inspection_only"
-                comparison_label = "Potential Repair Savings" if is_repair_required else "Inspection Fee Difference"
-                summary_notes = (
-                    f"Baseline algorithmic repair estimate predicted by trained Indian Car ML Model calibrated for {vehicle_meta['matched_display']} "
-                    f"({matched_segment.upper()}, ₹{vehicle_meta['ex_showroom_lakhs']}L ex-showroom, {panel_count} damaged panel(s)) based on classified {sev} severity."
-                    if is_repair_required
-                    else "No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0)."
-                )
+                    is_repair_required = True
+                    estimate_type = "repair_estimate"
+                    comparison_label = "Potential Repair Savings"
+                    summary_notes = (
+                        f"Baseline algorithmic repair estimate predicted by trained Indian Car ML Model calibrated for {vehicle_meta['matched_display']} "
+                        f"({matched_segment.upper()}, ₹{vehicle_meta['ex_showroom_lakhs']}L ex-showroom, {panel_count} damaged panel(s)) based on classified {sev} severity."
+                    )
 
                 metrics = self._ml_bundle.get("metrics", {})
 
@@ -494,6 +612,12 @@ class RepairCostService:
                         "r2_score": metrics.get("r2_score", 0.997),
                         "mae_inr": metrics.get("mae_inr", 4771.0),
                     },
+                    "insurance_guidance": self._generate_insurance_guidance(
+                        severity=sev,
+                        vehicle_category=matched_segment,
+                        auth_total=auth_total,
+                        local_total=local_total,
+                    ),
                     "estimate_disclaimer": ESTIMATE_DISCLAIMER,
                     "is_authoritative_calculation": True,
                 }
@@ -507,32 +631,44 @@ class RepairCostService:
         local_base = sev_data["local"]
 
         if sev == "undamaged":
-            auth_fee = int(round(auth_base["inspection_fee"] * mult))
+            auth_fee = 0
             auth_parts = 0
             auth_labor = 0
-            auth_total = auth_fee
+            auth_total = 0
+            auth_days = 0
 
-            local_fee = int(round(local_base["inspection_fee"] * mult))
+            local_fee = 0
             local_parts = 0
             local_labor = 0
-            local_total = local_fee
+            local_total = 0
+            local_days = 0
+
+            savings_amount = 0
+            savings_percentage = 0.0
+            is_repair_required = False
+            estimate_type = "inspection_only"
+            comparison_label = "Zero Visible Damage"
+            summary_notes = (
+                "Zero visible exterior damage detected. Vehicle body and panels appear completely intact. "
+                "Parts, labor, and repair costs are strictly ₹0."
+            )
         else:
             panel_scale = 1.0 + 0.25 * max(0, panel_count - 1)
             auth_fee = int(round(auth_base["inspection_fee"] * mult))
-            auth_parts = int(round(auth_base["parts_cost"] * mult * panel_scale))
-            auth_labor = int(round(auth_base["labor_cost"] * mult * panel_scale))
+            auth_parts = int(round(auth_base["parts_cost"] * mult * panel_scale * complexity_weight))
+            auth_labor = int(round(auth_base["labor_cost"] * mult * panel_scale * complexity_weight))
             auth_total = auth_fee + auth_parts + auth_labor
 
             ex_showroom_inr = vehicle_meta["ex_showroom_lakhs"] * 100000
             if sev == "moderate":
-                max_auth = int(round(min(350000 if matched_segment == "luxury" else 160000, ex_showroom_inr * 0.25)))
+                max_auth = int(round(ex_showroom_inr * 0.25))
                 if auth_total > max_auth:
                     scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
                     auth_parts = int(round(auth_parts * scale_down))
                     auth_labor = int(round(auth_labor * scale_down))
                     auth_total = auth_fee + auth_parts + auth_labor
             elif sev == "severe":
-                max_auth = int(round(min(850000 if matched_segment == "luxury" else 450000, ex_showroom_inr * 0.45)))
+                max_auth = int(round(ex_showroom_inr * 0.45))
                 if auth_total > max_auth:
                     scale_down = max(0.0, (max_auth - auth_fee)) / max(1, (auth_parts + auth_labor))
                     auth_parts = int(round(auth_parts * scale_down))
@@ -544,17 +680,18 @@ class RepairCostService:
             local_labor = int(round(auth_labor * 0.52))
             local_total = local_fee + local_parts + local_labor
 
-        savings_amount = max(0, auth_total - local_total)
-        savings_percentage = round((savings_amount / auth_total) * 100.0, 2) if auth_total > 0 else 0.0
+            auth_days = int(auth_base.get("turnaround_days", 1))
+            local_days = int(local_base.get("turnaround_days", 1))
 
-        is_repair_required = (sev != "undamaged")
-        estimate_type = "repair_estimate" if is_repair_required else "inspection_only"
-        comparison_label = "Potential Repair Savings" if is_repair_required else "Inspection Fee Difference"
-        summary_notes = (
-            "Baseline algorithmic repair estimate based on predicted damage severity and vehicle segment multiplier."
-            if is_repair_required
-            else "No vehicle repair indicated by model. Figures reflect standard multi-point safety & body inspection assessment fees only. Parts and labor repair costs are zero (Rs. 0)."
-        )
+            savings_amount = max(0, auth_total - local_total)
+            savings_percentage = round((savings_amount / auth_total) * 100.0, 2) if auth_total > 0 else 0.0
+
+            is_repair_required = True
+            estimate_type = "repair_estimate"
+            comparison_label = "Potential Repair Savings"
+            summary_notes = (
+                "Baseline algorithmic repair estimate based on predicted damage severity and vehicle segment multiplier."
+            )
 
         return {
             "currency": currency,
@@ -573,7 +710,7 @@ class RepairCostService:
                 "parts_cost": auth_parts,
                 "labor_cost": auth_labor,
                 "total_cost": auth_total,
-                "turnaround_days": int(auth_base.get("turnaround_days", 1)),
+                "turnaround_days": auth_days,
                 "repair_scope": auth_base.get("recommended_action", ""),
             },
             "local": {
@@ -582,7 +719,7 @@ class RepairCostService:
                 "parts_cost": local_parts,
                 "labor_cost": local_labor,
                 "total_cost": local_total,
-                "turnaround_days": int(local_base.get("turnaround_days", 1)),
+                "turnaround_days": local_days,
                 "repair_scope": local_base.get("recommended_action", ""),
             },
             "savings_amount": savings_amount,
@@ -592,6 +729,12 @@ class RepairCostService:
             "ex_showroom_lakhs": vehicle_meta["ex_showroom_lakhs"],
             "brand_tier": vehicle_meta["brand_tier"],
             "model_metrics": {"r2_score": 1.0, "mae_inr": 0.0},
+            "insurance_guidance": self._generate_insurance_guidance(
+                severity=sev,
+                vehicle_category=matched_segment,
+                auth_total=auth_total,
+                local_total=local_total,
+            ),
             "estimate_disclaimer": ESTIMATE_DISCLAIMER,
             "is_authoritative_calculation": True,
         }

@@ -63,6 +63,10 @@ def init_db():
                     ("damage_observations", "VARCHAR(512)"),
                     ("visual_severity", "VARCHAR(32)"),
                     ("decision_source", "VARCHAR(64) DEFAULT 'hybrid_cnn_vlm_ensemble'"),
+                    ("gradcam_path", "VARCHAR(512)"),
+                    ("video_duration_sec", "FLOAT"),
+                    ("frames_analyzed", "INTEGER"),
+                    ("keyframes_json", "JSON"),
                 ]
 
                 for col_name, col_type in new_columns:

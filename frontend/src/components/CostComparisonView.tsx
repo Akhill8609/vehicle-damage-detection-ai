@@ -99,7 +99,7 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             </h1>
             <p className="text-xs text-white/60 mt-1 max-w-2xl leading-relaxed">
               {isUndamaged
-                ? 'Algorithmic inspection and diagnostic fee comparison for undamaged vehicles. No replacement parts or repair operations are required.'
+                ? 'Zero visible damage detected. Vehicle body and panels are completely intact. Parts, labor, and total repair outlay are strictly ₹0.'
                 : 'Algorithmic repair cost comparison calibrated to OEM parts, labor norms, and multi-brand workshop rates across vehicle segments.'}
             </p>
           </div>
@@ -204,25 +204,25 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
             <div>
               <h4
                 className={`text-xs sm:text-sm font-bold ${
-                  isUndamaged ? 'text-white' : 'text-emerald-300'
+                  isUndamaged ? 'text-emerald-300' : 'text-emerald-300'
                 }`}
               >
                 {isUndamaged
-                  ? 'Inspection & Diagnostic Fee Difference'
+                  ? 'Zero Visible Damage — No Repair Outlay (₹0)'
                   : 'Potential Cost Reduction via Verified Multibrand Workshop'}
               </h4>
               <p
                 className={`text-xs mt-0.5 leading-relaxed ${
-                  isUndamaged ? 'text-white/60' : 'text-emerald-200/80'
+                  isUndamaged ? 'text-emerald-200/90' : 'text-emerald-200/80'
                 }`}
               >
                 {isUndamaged ? (
                   <>
-                    No repair required for pristine vehicles. Diagnostic safety checks at multibrand workshops show an inspection fee difference of{' '}
-                    <strong className="font-mono font-bold text-white">
-                      ₹{estimate.savings_amount.toLocaleString('en-IN')}
-                    </strong>{' '}
-                    ({estimate.savings_percentage}%). Parts and repair labor are strictly ₹0.
+                    Vehicle panels and paintwork are completely intact. Both Authorized Dealership and Verified Multibrand Workshop repair outlays are strictly{' '}
+                    <strong className="font-mono font-bold text-emerald-400">
+                      ₹0
+                    </strong>
+                    . No Claim Bonus (NCB) remains 100% protected.
                   </>
                 ) : (
                   <>
@@ -240,12 +240,12 @@ export const CostComparisonView: React.FC<CostComparisonViewProps> = ({
           <span
             className={`self-start sm:self-auto text-xs font-mono font-bold px-3 py-1 rounded-full tabular-nums border shrink-0 ${
               isUndamaged
-                ? 'bg-white/10 text-white border-white/20'
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                 : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
             }`}
           >
             {isUndamaged
-              ? `${estimate.savings_percentage}% Fee Difference`
+              ? `₹0 Outlay (Intact)`
               : `${estimate.savings_percentage}% Savings`}
           </span>
         </div>

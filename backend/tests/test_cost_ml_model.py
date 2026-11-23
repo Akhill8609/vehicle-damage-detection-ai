@@ -253,13 +253,23 @@ def test_undamaged_strictly_zero_repair_costs():
         )
 
         assert est["is_repair_required"] is False
+        assert est["authorized"]["inspection_fee"] == 0
         assert est["authorized"]["parts_cost"] == 0
         assert est["authorized"]["labor_cost"] == 0
-        assert est["authorized"]["total_cost"] == est["authorized"]["inspection_fee"]
+        assert est["authorized"]["total_cost"] == 0
+        assert est["authorized"]["turnaround_days"] == 0
 
+        assert est["local"]["inspection_fee"] == 0
         assert est["local"]["parts_cost"] == 0
         assert est["local"]["labor_cost"] == 0
-        assert est["local"]["total_cost"] == est["local"]["inspection_fee"]
+        assert est["local"]["total_cost"] == 0
+        assert est["local"]["turnaround_days"] == 0
+
+        assert est["savings_amount"] == 0
+        assert est["savings_percentage"] == 0.0
+
+        assert "insurance_guidance" in est
+        assert est["insurance_guidance"]["recommendation"] == "no_claim_needed"
 
 
 def test_hierarchical_severity_decision_override_with_multicrop():
@@ -477,3 +487,96 @@ def test_offline_fallback_maps_sports_car_to_sedan():
         res = vehicle_identifier_service.identify_vehicle(b"dummy", force_offline=True)
         assert res["body_segment"] == "sedan"
         assert res["brand_tier"] == "mass_indian"
+
+
+def test_luxury_segment_real_world_pricing_calibration():
+    """
+    Verifies that luxury cars are priced realistically according to real Indian dealership rates:
+    - Mercedes-Benz GLS moderate (3 panels) total is between ₹6.5L and ₹15.0L.
+    - BMW 3 Series moderate (3 panels) total is between ₹3.5L and ₹9.0L.
+    - Mercedes-Benz GLS severe is >= ₹15.0L.
+    - Intact (undamaged) luxury cars strictly yield ₹0 total cost.
+    """
+    probs_mod = {"undamaged": 0.05, "minor": 0.15, "moderate": 0.70, "severe": 0.10}
+    probs_sev = {"undamaged": 0.02, "minor": 0.08, "moderate": 0.20, "severe": 0.70}
+    probs_undam = {"undamaged": 0.95, "minor": 0.03, "moderate": 0.01, "severe": 0.01}
+
+    # 1. BMW 3 Series Moderate (3 panels)
+    bmw_res = cost_service.calculate_repair_cost(
+        severity="moderate",
+        brand="BMW",
+        model="3 Series",
+        class_probabilities=probs_mod,
+        damaged_panel_count=3,
+        damaged_panels=["front_bumper", "headlamp", "bonnet_hood"],
+    )
+    bmw_tot = bmw_res["authorized"]["total_cost"]
+    assert 350000 <= bmw_tot <= 900000, f"Expected BMW 3 Series moderate in [₹3.5L, ₹9.0L], got ₹{bmw_tot}"
+
+    # 2. Mercedes-Benz GLS Moderate (3 panels)
+    gls_res = cost_service.calculate_repair_cost(
+        severity="moderate",
+        brand="Mercedes-Benz",
+        model="GLS",
+        class_probabilities=probs_mod,
+        damaged_panel_count=3,
+        damaged_panels=["front_bumper", "headlamp", "bonnet_hood"],
+    )
+    gls_tot = gls_res["authorized"]["total_cost"]
+    assert 650000 <= gls_tot <= 1500000, f"Expected Mercedes GLS moderate in [₹6.5L, ₹15.0L], got ₹{gls_tot}"
+
+    # 3. Mercedes-Benz GLS Severe (5 panels)
+    gls_sev = cost_service.calculate_repair_cost(
+        severity="severe",
+        brand="Mercedes-Benz",
+        model="GLS",
+        class_probabilities=probs_sev,
+        damaged_panel_count=5,
+        damaged_panels=["front_bumper", "headlamp", "bonnet_hood", "chassis_structural", "quarter_panel"],
+    )
+    gls_sev_tot = gls_sev["authorized"]["total_cost"]
+    assert gls_sev_tot >= 1500000, f"Expected Mercedes GLS severe >= ₹15.0L, got ₹{gls_sev_tot}"
+
+    # 4. Undamaged GLS strictly ₹0
+    gls_clean = cost_service.calculate_repair_cost(
+        severity="undamaged",
+        brand="Mercedes-Benz",
+        model="GLS",
+        class_probabilities=probs_undam,
+        damaged_panel_count=0,
+    )
+    assert gls_clean["authorized"]["total_cost"] == 0
+    assert gls_clean["local"]["total_cost"] == 0
+    assert gls_clean["savings_amount"] == 0
+
+    # 5. Monotonic segment progression check for moderate 3-panel damage
+    hatch_res = cost_service.calculate_repair_cost(
+        severity="moderate",
+        brand="Maruti Suzuki",
+        model="Swift",
+        class_probabilities=probs_mod,
+        damaged_panel_count=3,
+    )
+    sedan_res = cost_service.calculate_repair_cost(
+        severity="moderate",
+        brand="Honda",
+        model="City",
+        class_probabilities=probs_mod,
+        damaged_panel_count=3,
+    )
+    suv_res = cost_service.calculate_repair_cost(
+        severity="moderate",
+        brand="Hyundai",
+        model="Creta",
+        class_probabilities=probs_mod,
+        damaged_panel_count=3,
+    )
+
+    hatch_tot = hatch_res["authorized"]["total_cost"]
+    sedan_tot = sedan_res["authorized"]["total_cost"]
+    suv_tot = suv_res["authorized"]["total_cost"]
+
+    assert hatch_tot < sedan_tot, f"Hatchback ({hatch_tot}) < Sedan ({sedan_tot})"
+    assert sedan_tot < suv_tot, f"Sedan ({sedan_tot}) < SUV ({suv_tot})"
+    assert suv_tot < bmw_tot, f"SUV ({suv_tot}) < BMW 3 Series ({bmw_tot})"
+    assert bmw_tot < gls_tot, f"BMW 3 Series ({bmw_tot}) < Mercedes GLS ({gls_tot})"

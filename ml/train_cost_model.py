@@ -28,8 +28,8 @@ METRICS_PATH = SAVED_MODELS_DIR / "cost_model_metrics.json"
 SEGMENT_MULTIPLIERS = {
     "hatchback": 1.0,
     "sedan": 1.25,
-    "suv": 1.55,
-    "luxury": 2.80,
+    "suv": 1.60,
+    "luxury": 3.20,
 }
 
 
@@ -48,9 +48,6 @@ def generate_dataset(catalog_df: pd.DataFrame, seed: int = 42) -> pd.DataFrame:
         labor_idx = float(car["labor_rate_index"])
         seg_mult = SEGMENT_MULTIPLIERS.get(segment, 1.25)
 
-        # Ex-showroom luxury scaling factor (subdued so luxury doesn't exponentiate)
-        price_factor = 0.92 + 0.003 * min(ex_showroom, 120.0)
-
         for severity in severities:
             # Panel counts by severity
             if severity == "undamaged":
@@ -61,6 +58,9 @@ def generate_dataset(catalog_df: pd.DataFrame, seed: int = 42) -> pd.DataFrame:
                 panel_options = [2, 3, 4]
             else:  # severe
                 panel_options = [4, 5, 6, 7, 8]
+
+            min_panels = min(panel_options)
+            max_panels = max(panel_options)
 
             for panel_count in panel_options:
                 # Generate 4-6 variations per car/severity/panel_count
@@ -87,89 +87,135 @@ def generate_dataset(catalog_df: pd.DataFrame, seed: int = 42) -> pd.DataFrame:
                             other_idx += 1
 
                     damage_prob = float(probs["prob_minor"] + probs["prob_moderate"] + probs["prob_severe"])
-                    noise = np.random.uniform(0.97, 1.03)
+                    noise = np.random.uniform(0.98, 1.02)
 
                     if severity == "undamaged":
-                        # Strictly ₹0 parts, ₹0 labor; inspection fee between ₹500 and ₹3,500
-                        auth_inspection = int(round(np.clip(1200 * seg_mult * labor_idx, 800, 3500)))
+                        # Strictly ₹0 across all components (zero damage = ₹0 total cost)
+                        auth_inspection = 0
                         auth_parts = 0
                         auth_labor = 0
 
-                        local_inspection = int(round(np.clip(auth_inspection * 0.40, 400, 1500)))
+                        local_inspection = 0
                         local_parts = 0
                         local_labor = 0
                     elif severity == "minor":
-                        # Target OEM: Hatchback ₹5k-14k; Sedan ₹8k-22k; SUV ₹12k-30k; Luxury ₹28k-65k
-                        auth_inspection = int(round(np.clip(1200 * seg_mult * labor_idx, 900, 3200)))
-                        base_parts = 2400 * seg_mult * oem_idx * price_factor
-                        base_labor = 2000 * seg_mult * labor_idx * price_factor
-                        raw_parts = int(round(base_parts * panel_count * noise))
-                        raw_labor = int(round(base_labor * panel_count * noise))
+                        auth_inspection = int(round(np.clip(1200 * seg_mult * labor_idx, 900, 4500)))
+                        if segment == "luxury":
+                            if ex_showroom <= 85.0:
+                                t_entry = (ex_showroom - 45.0) / 40.0
+                                min_tot = int(round(65000 + t_entry * 25000))
+                                max_tot = int(round(150000 + t_entry * 30000))
+                            else:
+                                t_flag = min(1.0, (ex_showroom - 85.0) / 275.0)
+                                min_tot = int(round(110000 + t_flag * 50000))
+                                max_tot = int(round(200000 + t_flag * 150000))
+                        else:
+                            if segment == "hatchback":
+                                p_fac = 0.90 + 0.020 * min(15.0, max(0.0, ex_showroom - 5.0))
+                                min_tot = int(round(6500 * p_fac))
+                                max_tot = int(round(18000 * p_fac))
+                            elif segment == "sedan":
+                                p_fac = 0.90 + 0.015 * min(25.0, max(0.0, ex_showroom - 8.0))
+                                min_tot = int(round(10000 * p_fac))
+                                max_tot = int(round(28000 * p_fac))
+                            else:  # suv
+                                p_fac = 0.85 + 0.018 * min(40.0, max(0.0, ex_showroom - 10.0))
+                                min_tot = int(round(14000 * p_fac))
+                                max_tot = int(round(45000 * p_fac))
 
-                        bounds = {
-                            "hatchback": (5000, 14000),
-                            "sedan": (8000, 22000),
-                            "suv": (12000, 30000),
-                            "luxury": (28000, 65000),
-                        }
-                        min_tot, max_tot = bounds.get(segment, (8000, 22000))
-                        target_tot = np.clip(auth_inspection + raw_parts + raw_labor, min_tot, max_tot)
-                        scale = (target_tot - auth_inspection) / max(1, (raw_parts + raw_labor))
-                        auth_parts = int(round(raw_parts * scale))
-                        auth_labor = int(round(raw_labor * scale))
+                        p_span = max(1, max_panels - min_panels)
+                        panel_frac = (panel_count - min_panels) / p_span
+                        target_tot = int(round((min_tot + panel_frac * (max_tot - min_tot)) * noise))
+                        target_tot = max(min_tot, min(max_tot, target_tot))
+
+                        rem = max(1000, target_tot - auth_inspection)
+                        parts_share = 0.65 if segment == "luxury" else 0.58
+                        auth_parts = int(round(rem * parts_share))
+                        auth_labor = rem - auth_parts
 
                         local_inspection = int(round(auth_inspection * 0.40))
                         local_parts = int(round(auth_parts * 0.48 * noise))
                         local_labor = int(round(auth_labor * 0.52 * noise))
-                    elif severity == "moderate":
-                        # Target OEM: Hatchback ₹22k-55k; Sedan ₹35k-90k; SUV ₹55k-1.6L; Luxury ₹1.2L-3.5L
-                        # Capped at ~25% of vehicle value before total-loss
-                        auth_inspection = int(round(np.clip(1800 * seg_mult * labor_idx, 1200, 4500)))
-                        base_parts = 5800 * seg_mult * oem_idx * price_factor
-                        base_labor = 4400 * seg_mult * labor_idx * price_factor
-                        raw_parts = int(round(base_parts * panel_count * noise))
-                        raw_labor = int(round(base_labor * panel_count * noise))
 
-                        bounds = {
-                            "hatchback": (22000, 55000),
-                            "sedan": (35000, 90000),
-                            "suv": (55000, 160000),
-                            "luxury": (120000, 350000),
-                        }
-                        min_tot, max_tot = bounds.get(segment, (35000, 90000))
+                    elif severity == "moderate":
+                        auth_inspection = int(round(np.clip(1800 * seg_mult * labor_idx, 1500, 6500)))
+                        if segment == "luxury":
+                            if ex_showroom <= 85.0:
+                                t_entry = (ex_showroom - 45.0) / 40.0
+                                min_tot = int(round(350000 + t_entry * 100000))
+                                max_tot = int(round(700000 + t_entry * 150000))
+                            else:
+                                t_flag = min(1.0, (ex_showroom - 85.0) / 275.0)
+                                min_tot = int(round(680000 + t_flag * 220000))
+                                max_tot = int(round(1100000 + t_flag * 350000))
+                        else:
+                            if segment == "hatchback":
+                                p_fac = 0.90 + 0.020 * min(15.0, max(0.0, ex_showroom - 5.0))
+                                min_tot = int(round(30000 * p_fac))
+                                max_tot = int(round(85000 * p_fac))
+                            elif segment == "sedan":
+                                p_fac = 0.90 + 0.015 * min(25.0, max(0.0, ex_showroom - 8.0))
+                                min_tot = int(round(50000 * p_fac))
+                                max_tot = int(round(145000 * p_fac))
+                            else:  # suv
+                                p_fac = 0.85 + 0.018 * min(40.0, max(0.0, ex_showroom - 10.0))
+                                min_tot = int(round(70000 * p_fac))
+                                max_tot = int(round(280000 * p_fac))
+
                         val_cap = int(round(ex_showroom * 100000 * 0.25))
                         eff_max = min(max_tot, max(min_tot + 5000, val_cap))
-                        target_tot = np.clip(auth_inspection + raw_parts + raw_labor, min_tot, eff_max)
-                        scale = (target_tot - auth_inspection) / max(1, (raw_parts + raw_labor))
-                        auth_parts = int(round(raw_parts * scale))
-                        auth_labor = int(round(raw_labor * scale))
+
+                        p_span = max(1, max_panels - min_panels)
+                        panel_frac = (panel_count - min_panels) / p_span
+                        target_tot = int(round((min_tot + panel_frac * (eff_max - min_tot)) * noise))
+                        target_tot = max(min_tot, min(eff_max, target_tot))
+
+                        rem = max(2000, target_tot - auth_inspection)
+                        parts_share = 0.68 if segment == "luxury" else 0.62
+                        auth_parts = int(round(rem * parts_share))
+                        auth_labor = rem - auth_parts
 
                         local_inspection = int(round(auth_inspection * 0.40))
                         local_parts = int(round(auth_parts * 0.48 * noise))
                         local_labor = int(round(auth_labor * 0.52 * noise))
-                    else:  # severe
-                        # Target OEM: Hatchback ₹75k-1.8L; Sedan ₹1.2L-2.8L; SUV ₹1.8L-4.5L; Luxury ₹3.5L-8.5L
-                        # Capped at ~45% of vehicle value before total-loss
-                        auth_inspection = int(round(np.clip(2800 * seg_mult * labor_idx, 1800, 6000)))
-                        structural_addon = 22000 * seg_mult * oem_idx * price_factor
-                        base_parts = 9000 * seg_mult * oem_idx * price_factor
-                        base_labor = 6500 * seg_mult * labor_idx * price_factor
-                        raw_parts = int(round((structural_addon + base_parts * panel_count) * noise))
-                        raw_labor = int(round((structural_addon * 0.45 + base_labor * panel_count) * noise))
 
-                        bounds = {
-                            "hatchback": (75000, 180000),
-                            "sedan": (120000, 280000),
-                            "suv": (180000, 450000),
-                            "luxury": (350000, 850000),
-                        }
-                        min_tot, max_tot = bounds.get(segment, (120000, 280000))
+                    else:  # severe
+                        auth_inspection = int(round(np.clip(2800 * seg_mult * labor_idx, 2200, 9500)))
+                        if segment == "luxury":
+                            if ex_showroom <= 85.0:
+                                t_entry = (ex_showroom - 45.0) / 40.0
+                                min_tot = int(round(900000 + t_entry * 300000))
+                                max_tot = int(round(1700000 + t_entry * 500000))
+                            else:
+                                t_flag = min(1.0, (ex_showroom - 85.0) / 275.0)
+                                min_tot = int(round(1600000 + t_flag * 800000))
+                                max_tot = int(round(2800000 + t_flag * 1400000))
+                        else:
+                            if segment == "hatchback":
+                                p_fac = 0.90 + 0.020 * min(15.0, max(0.0, ex_showroom - 5.0))
+                                min_tot = int(round(110000 * p_fac))
+                                max_tot = int(round(280000 * p_fac))
+                            elif segment == "sedan":
+                                p_fac = 0.90 + 0.015 * min(25.0, max(0.0, ex_showroom - 8.0))
+                                min_tot = int(round(180000 * p_fac))
+                                max_tot = int(round(480000 * p_fac))
+                            else:  # suv
+                                p_fac = 0.85 + 0.018 * min(40.0, max(0.0, ex_showroom - 10.0))
+                                min_tot = int(round(240000 * p_fac))
+                                max_tot = int(round(780000 * p_fac))
+
                         val_cap = int(round(ex_showroom * 100000 * 0.45))
                         eff_max = min(max_tot, max(min_tot + 10000, val_cap))
-                        target_tot = np.clip(auth_inspection + raw_parts + raw_labor, min_tot, eff_max)
-                        scale = (target_tot - auth_inspection) / max(1, (raw_parts + raw_labor))
-                        auth_parts = int(round(raw_parts * scale))
-                        auth_labor = int(round(raw_labor * scale))
+
+                        p_span = max(1, max_panels - min_panels)
+                        panel_frac = (panel_count - min_panels) / p_span
+                        target_tot = int(round((min_tot + panel_frac * (eff_max - min_tot)) * noise))
+                        target_tot = max(min_tot, min(eff_max, target_tot))
+
+                        rem = max(5000, target_tot - auth_inspection)
+                        parts_share = 0.70 if segment == "luxury" else 0.65
+                        auth_parts = int(round(rem * parts_share))
+                        auth_labor = rem - auth_parts
 
                         local_inspection = int(round(auth_inspection * 0.40))
                         local_parts = int(round(auth_parts * 0.48 * noise))

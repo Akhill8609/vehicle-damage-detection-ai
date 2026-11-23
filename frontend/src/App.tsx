@@ -12,7 +12,6 @@ import { AppShell } from './components/AppShell';
 import { DashboardView } from './components/DashboardView';
 import { NewInspectionView } from './components/NewInspectionView';
 import { AnalysisResultsView } from './components/AnalysisResultsView';
-import { CostComparisonView } from './components/CostComparisonView';
 import { HistoryView } from './components/HistoryView';
 import { ModelArchitectureView } from './components/ModelArchitectureView';
 import { PlusCircle, FileSearch, Loader2, ArrowLeft } from 'lucide-react';
@@ -98,6 +97,7 @@ const convertAssessmentToRecord = (item: AssessmentResponse): InspectionRecord =
   estimated_savings: item.estimates?.savings_amount,
   image_preview: item.image_path ? `http://127.0.0.1:8000/${item.image_path}` : undefined,
   status: 'completed',
+  media_type: item.media_type,
 });
 
 // Context type for AppShell outlet
@@ -117,7 +117,7 @@ export function useAppShellContext() {
 /* ─── Dashboard Page Wrapper ─── */
 function DashboardPage() {
   const { health, healthLoading, setIsSpecsModalOpen } = useAppShellContext();
-  const { records, handleSelectRecord, handleSeverityCardClick } = useAppState();
+  const { records, handleSelectRecord } = useAppState();
   const navigate = useNavigate();
 
   return (
@@ -128,7 +128,7 @@ function DashboardPage() {
       onNavigate={(tab) => {
         const routeMap: Record<string, string> = {
           'new-inspection': '/inspection/new',
-          'cost-comparison': '/costs',
+          'cost-comparison': '/dashboard',
           'history': '/history',
           'system-specs': '/model',
           'dashboard': '/dashboard',
@@ -139,10 +139,6 @@ function DashboardPage() {
       onSelectRecord={(record) => {
         handleSelectRecord(record);
         navigate('/results/' + record.id);
-      }}
-      onSelectSeverityFilter={(severity) => {
-        handleSeverityCardClick(severity);
-        navigate('/costs');
       }}
     />
   );
@@ -168,7 +164,7 @@ function InspectPage() {
 function ResultsPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { currentAssessment, currentVehicleInfo, handleSelectRecord, records } = useAppState();
+  const { currentAssessment, currentVehicleInfo, handleSelectRecord, records, loadHistory } = useAppState();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -250,22 +246,11 @@ function ResultsPage() {
     <AnalysisResultsView
       assessment={currentAssessment}
       vehicleInfo={currentVehicleInfo}
-      onViewCostComparison={() => navigate('/costs')}
       onNewInspection={() => navigate('/inspection/new')}
-    />
-  );
-}
-
-/* ─── Cost Page Wrapper ─── */
-function CostPage() {
-  const navigate = useNavigate();
-  const { currentAssessment, currentVehicleInfo, selectedSeverityForCost } = useAppState();
-
-  return (
-    <CostComparisonView
-      initialSeverity={currentAssessment?.predicted_class || selectedSeverityForCost}
-      initialCategory={currentVehicleInfo.category}
-      onNewInspection={() => navigate('/inspection/new')}
+      onInspectionDeleted={() => {
+        loadHistory();
+        navigate('/history');
+      }}
     />
   );
 }
@@ -469,7 +454,7 @@ export const App: React.FC = () => {
           <Route path="/inspection/new" element={<InspectPage />} />
           <Route path="/results/:id" element={<ResultsPage />} />
           <Route path="/inspection/results/:id" element={<ResultsPage />} />
-          <Route path="/costs" element={<CostPage />} />
+          <Route path="/costs" element={<Navigate to="/dashboard" replace />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/model" element={<ArchitecturePage />} />
           <Route path="/architecture" element={<ArchitecturePage />} />
@@ -478,7 +463,7 @@ export const App: React.FC = () => {
           <Route path="/app" element={<DashboardPage />} />
           <Route path="/app/inspect" element={<InspectPage />} />
           <Route path="/app/results/:id" element={<ResultsPage />} />
-          <Route path="/app/costs" element={<CostPage />} />
+          <Route path="/app/costs" element={<Navigate to="/dashboard" replace />} />
           <Route path="/app/history" element={<HistoryPage />} />
           <Route path="/app/architecture" element={<ArchitecturePage />} />
         </Route>

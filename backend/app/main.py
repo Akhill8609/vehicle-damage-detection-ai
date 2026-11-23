@@ -40,10 +40,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Static file serving for managed uploads
+# Static file serving for managed uploads and extracted walkaround keyframes
 uploads_dir = (PROJECT_ROOT / "storage" / "uploads").resolve()
 uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/storage/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
+
+frames_dir = (PROJECT_ROOT / "storage" / "temp_frames").resolve()
+frames_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/storage/temp_frames", StaticFiles(directory=str(frames_dir)), name="temp_frames")
 
 # Mount API Routers
 app.include_router(health_router, prefix=settings.API_V1_PREFIX)

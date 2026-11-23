@@ -43,8 +43,19 @@ def test_all_severities_and_categories_arithmetic(severity, category):
     assert local["parts_cost"] >= 0
 
     # Turnaround days check
-    assert auth["turnaround_days"] >= 1
-    assert local["turnaround_days"] >= 1
+    if severity == "undamaged":
+        assert auth["turnaround_days"] == 0
+        assert local["turnaround_days"] == 0
+        assert auth["total_cost"] == 0
+        assert local["total_cost"] == 0
+    else:
+        assert auth["turnaround_days"] >= 1
+        assert local["turnaround_days"] >= 1
+
+    # Insurance claim advisor check
+    assert "insurance_guidance" in result
+    assert "recommendation" in result["insurance_guidance"]
+    assert "compulsory_deductible_inr" in result["insurance_guidance"]
 
     # Comparative savings
     expected_savings = max(0, auth["total_cost"] - local["total_cost"])
@@ -55,22 +66,33 @@ def test_all_severities_and_categories_arithmetic(severity, category):
 
 
 def test_undamaged_vehicle_zero_repair_cost():
-    """Undamaged vehicles must incur zero parts and labor repair outlay and specify inspection fee difference."""
+    """Undamaged vehicles must strictly incur ₹0 parts, labor, inspection fee, and turnaround days."""
     for category in ["hatchback", "sedan", "suv", "luxury"]:
         result = cost_service.calculate_repair_cost("undamaged", category)
+        assert result["authorized"]["inspection_fee"] == 0
         assert result["authorized"]["parts_cost"] == 0
         assert result["authorized"]["labor_cost"] == 0
-        assert result["authorized"]["total_cost"] == result["authorized"]["inspection_fee"]
+        assert result["authorized"]["total_cost"] == 0
+        assert result["authorized"]["turnaround_days"] == 0
 
+        assert result["local"]["inspection_fee"] == 0
         assert result["local"]["parts_cost"] == 0
         assert result["local"]["labor_cost"] == 0
-        assert result["local"]["total_cost"] == result["local"]["inspection_fee"]
+        assert result["local"]["total_cost"] == 0
+        assert result["local"]["turnaround_days"] == 0
+
+        assert result["savings_amount"] == 0
+        assert result["savings_percentage"] == 0.0
 
         # Undamaged wording assertions
         assert result["is_repair_required"] is False
         assert result["estimate_type"] == "inspection_only"
-        assert result["comparison_label"] == "Inspection Fee Difference"
-        assert "no vehicle repair indicated" in result["summary_notes"].lower()
+        assert result["comparison_label"] == "Zero Visible Damage"
+        assert "zero visible exterior damage detected" in result["summary_notes"].lower()
+
+        # Insurance claim advisor assertion
+        assert "insurance_guidance" in result
+        assert result["insurance_guidance"]["recommendation"] == "no_claim_needed"
 
 
 def test_damaged_vehicles_repair_required_wording():

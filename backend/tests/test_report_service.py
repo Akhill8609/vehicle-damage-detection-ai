@@ -115,21 +115,21 @@ def test_pdf_report_generation_for_undamaged_vehicle():
         "image_path": None,
         "estimates": {
             "authorized": {
-                "inspection_fee": 2325,
+                "inspection_fee": 0,
                 "parts_cost": 0,
                 "labor_cost": 0,
-                "total_cost": 2325,
-                "turnaround_days": 1,
+                "total_cost": 0,
+                "turnaround_days": 0,
             },
             "local": {
-                "inspection_fee": 775,
+                "inspection_fee": 0,
                 "parts_cost": 0,
                 "labor_cost": 0,
-                "total_cost": 775,
-                "turnaround_days": 1,
+                "total_cost": 0,
+                "turnaround_days": 0,
             },
-            "savings_amount": 1550,
-            "savings_percentage": 66.67,
+            "savings_amount": 0,
+            "savings_percentage": 0.0,
         },
     }
 

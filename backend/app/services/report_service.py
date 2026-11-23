@@ -34,6 +34,7 @@ from reportlab.platypus import (
 )
 
 from app.config import PROJECT_ROOT
+from app.services.cost_service import cost_service
 
 REPORTS_DIR = (PROJECT_ROOT / "storage" / "reports").resolve()
 os.makedirs(REPORTS_DIR, exist_ok=True)
@@ -101,6 +102,26 @@ class ReportGenerationService:
         cand2 = (PROJECT_ROOT / "storage" / "uploads" / p.name).resolve()
         if cand2.is_file():
             return cand2
+        return None
+
+    def _resolve_gradcam_path(self, raw_path: Optional[str], assessment_id: str) -> Optional[Path]:
+        """Safely locates Grad-CAM heatmap overlay file on disk."""
+        if raw_path:
+            p = Path(raw_path)
+            if p.is_absolute() and p.is_file():
+                return p
+            cand1 = (PROJECT_ROOT / p).resolve()
+            if cand1.is_file():
+                return cand1
+            cand2 = (PROJECT_ROOT / "storage" / "uploads" / p.name).resolve()
+            if cand2.is_file():
+                return cand2
+        c3 = (PROJECT_ROOT / "storage" / "uploads" / f"{assessment_id}_gradcam.jpg").resolve()
+        if c3.is_file():
+            return c3
+        c4 = (PROJECT_ROOT / "storage" / "temp_frames" / assessment_id / "gradcam.jpg").resolve()
+        if c4.is_file():
+            return c4
         return None
 
     def generate_pdf_report(self, record: Any) -> Path:
@@ -253,8 +274,8 @@ class ReportGenerationService:
         elements.append(meta_table)
         elements.append(Spacer(1, 10))
 
-        # 3. Inspected Vehicle Photograph & Deep Learning Diagnosis Side-by-Side
-        elements.append(Paragraph("1. Deep Learning Damage Diagnosis", section_heading))
+        # 3. Inspected Vehicle Photograph & Deep Learning Diagnosis
+        elements.append(Paragraph("1. Deep Learning Damage Diagnosis & Grad-CAM Heatmap", section_heading))
 
         severity = str(data.get("predicted_class") or data.get("overall_severity") or "unknown").lower()
         confidence = float(data.get("confidence") or 0.0)
@@ -272,48 +293,146 @@ class ReportGenerationService:
         }
         sev_color = sev_colors.get(severity, colors.HexColor("#2563EB"))
 
-        # Left: Image
-        image_flowable = Paragraph("<i>Inspected photo processed directly via memory stream.</i>", body_style)
         img_path = self._resolve_image_path(data.get("image_path"))
+        gcam_path = self._resolve_gradcam_path(data.get("gradcam_path"), assessment_id)
+
+        # Image flowables
+        image_flowable = Paragraph("<i>Inspected photo processed directly via memory stream.</i>", body_style)
         if img_path and img_path.is_file():
             try:
-                # Proportional image fitting
-                image_flowable = RLImage(str(img_path), width=210, height=140)
+                image_flowable = RLImage(str(img_path), width=230, height=135)
             except Exception:
                 pass
 
-        # Right: Diagnosis Metrics Table
-        diag_data = [
-            [Paragraph("<b>Classified Severity:</b>", body_style), Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style)],
-            [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> ({rule_desc})", body_style)],
-            [Paragraph("<b>Inference Latency:</b>", body_style), Paragraph(f"<b>{latency:.1f} ms</b>", body_style)],
-            [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 Multi-Crop (5 Views)", body_style)],
-        ]
-        diag_table = Table(diag_data, colWidths=[120, 160])
-        diag_table.setStyle(
-            TableStyle([
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
-                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F8FAFC")),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ])
-        )
+        gradcam_flowable = None
+        if gcam_path and gcam_path.is_file():
+            try:
+                gradcam_flowable = RLImage(str(gcam_path), width=230, height=135)
+            except Exception:
+                pass
 
-        # Side-by-side Layout
-        side_table_data = [[image_flowable, diag_table]]
-        side_table = Table(side_table_data, colWidths=[220, 284])
-        side_table.setStyle(
-            TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-            ])
-        )
-        elements.append(side_table)
-        elements.append(Spacer(1, 8))
+        if gradcam_flowable is not None:
+            # 2-column Visual Evidence (Original + Grad-CAM Heatmap)
+            vis_table_data = [
+                [
+                    Paragraph("<b>Inspected Vehicle View</b>", body_style),
+                    Paragraph("<b>MobileNetV2 Grad-CAM Heatmap (out_relu)</b>", body_style),
+                ],
+                [image_flowable, gradcam_flowable],
+            ]
+            vis_table = Table(vis_table_data, colWidths=[252, 252])
+            vis_table.setStyle(
+                TableStyle([
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                ])
+            )
+            elements.append(vis_table)
+            elements.append(Spacer(1, 4))
+
+            # Full-width Diagnosis Metrics Table
+            diag_data = [
+                [
+                    Paragraph("<b>Classified Severity:</b>", body_style),
+                    Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style),
+                    Paragraph("<b>Inference Latency:</b>", body_style),
+                    Paragraph(f"<b>{latency:.1f} ms</b>", body_style),
+                ],
+                [
+                    Paragraph("<b>Model Confidence:</b>", body_style),
+                    Paragraph(f"<b>{confidence * 100:.1f}%</b> ({rule_desc})", body_style),
+                    Paragraph("<b>Architecture:</b>", body_style),
+                    Paragraph("MobileNetV2 Multi-Crop (5 Views)", body_style),
+                ],
+            ]
+            diag_table = Table(diag_data, colWidths=[120, 132, 110, 142])
+            diag_table.setStyle(
+                TableStyle([
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                    ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F8FAFC")),
+                    ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#F8FAFC")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ])
+            )
+            elements.append(diag_table)
+        else:
+            # Fallback Side-by-side Layout (Image + Metrics)
+            diag_data = [
+                [Paragraph("<b>Classified Severity:</b>", body_style), Paragraph(f"<b><font color='{sev_color.hexval()}'>{severity.upper()} DAMAGE</font></b>", body_style)],
+                [Paragraph("<b>Model Confidence:</b>", body_style), Paragraph(f"<b>{confidence * 100:.1f}%</b> ({rule_desc})", body_style)],
+                [Paragraph("<b>Inference Latency:</b>", body_style), Paragraph(f"<b>{latency:.1f} ms</b>", body_style)],
+                [Paragraph("<b>Model Architecture:</b>", body_style), Paragraph("MobileNetV2 Multi-Crop (5 Views)", body_style)],
+            ]
+            diag_table = Table(diag_data, colWidths=[120, 160])
+            diag_table.setStyle(
+                TableStyle([
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                    ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F8FAFC")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ])
+            )
+            side_table_data = [[image_flowable, diag_table]]
+            side_table = Table(side_table_data, colWidths=[220, 284])
+            side_table.setStyle(
+                TableStyle([
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ])
+            )
+            elements.append(side_table)
+
+        elements.append(Spacer(1, 6))
+
+        # Walkaround Video Keyframe Summary (if video assessment)
+        keyframes = data.get("keyframes") or []
+        if keyframes:
+            elements.append(Paragraph("<b>OpenCV Video Walkaround Keyframe Analysis:</b>", body_style))
+            kf_headers = [
+                Paragraph("<b>Keyframe</b>", body_style),
+                Paragraph("<b>Timestamp</b>", body_style),
+                Paragraph("<b>Laplacian Sharpness</b>", body_style),
+                Paragraph("<b>Severity Verdict</b>", body_style),
+                Paragraph("<b>Confidence</b>", body_style),
+            ]
+            kf_rows = [kf_headers]
+            for k in keyframes[:6]:
+                k_num = f"Frame {k.get('keyframe_number', k.get('frame_index', '-'))}"
+                k_time = f"{k.get('timestamp_sec', 0.0):.1f}s"
+                k_sharp = f"{k.get('sharpness_score', 0.0):.1f}"
+                k_sev = str(k.get('predicted_class', 'unknown')).capitalize()
+                k_conf = f"{float(k.get('confidence', 0.0))*100:.1f}%"
+                kf_rows.append([
+                    Paragraph(k_num, body_style),
+                    Paragraph(k_time, body_style),
+                    Paragraph(k_sharp, body_style),
+                    Paragraph(f"<b>{k_sev}</b>", body_style),
+                    Paragraph(k_conf, body_style),
+                ])
+            kf_table = Table(kf_rows, colWidths=[80, 80, 120, 120, 104])
+            kf_table.setStyle(
+                TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ])
+            )
+            elements.append(kf_table)
+            elements.append(Spacer(1, 6))
 
         # Visual Exterior Inspection & Damaged Panels
         panels = data.get("damaged_panels") or []
@@ -415,7 +534,7 @@ class ReportGenerationService:
         # 5. Comparative Repair Cost Breakdown
         is_undamaged = (severity == "undamaged")
         section_title = (
-            "2. Inspection & Assessment Fee Matrix (No Repair Required)"
+            "2. Zero Visible Damage & Vehicle Intact Verification Certificate"
             if is_undamaged
             else "2. Comparative Repair Cost Matrix (Algorithmic Estimation)"
         )
@@ -427,6 +546,36 @@ class ReportGenerationService:
         savings_amt = estimates.get("savings_amount", 0)
         savings_pct = estimates.get("savings_percentage", 0.0)
 
+        if is_undamaged:
+            # Clean Intact Vehicle Certificate Box
+            cert_data = [
+                [
+                    Paragraph(
+                        "<b><font size='11' color='#065F46'>INTACT VEHICLE INSPECTION CERTIFICATE — ₹0 REPAIR OUTLAY</font></b><br/>"
+                        "Computer Vision multi-crop analysis and high-resolution visual inspection confirm that all visible "
+                        "exterior body panels, bumpers, light fixtures, and glazing are completely intact with factory alignment. "
+                        "<b>Zero physical damage detected. Parts replacement, panel beating, and paint refinishing costs are strictly ₹0.</b><br/><br/>"
+                        "<b>Authorized Dealership Outlay: ₹0 (0 Working Days)</b> &nbsp;&nbsp;|&nbsp;&nbsp; "
+                        "<b>Verified Multibrand Outlay: ₹0 (0 Working Days)</b><br/>"
+                        "<i>No Claim Bonus (NCB) remains 100% protected — No insurance claim filing necessary.</i>",
+                        body_style,
+                    )
+                ]
+            ]
+            cert_table = Table(cert_data, colWidths=[504])
+            cert_table.setStyle(
+                TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ECFDF5")),
+                    ("BOX", (0, 0), (-1, -1), 1.2, colors.HexColor("#059669")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ])
+            )
+            elements.append(cert_table)
+            elements.append(Spacer(1, 6))
+
         cost_rows = [
             [
                 Paragraph("<b>Cost Component</b>", body_style),
@@ -434,7 +583,7 @@ class ReportGenerationService:
                 Paragraph("<b>Verified Local Workshop</b>", body_style),
             ],
             [
-                Paragraph("Inspection & Assessment Fee", body_style),
+                Paragraph("Inspection & Diagnostic Fee", body_style),
                 Paragraph(f"₹{int(auth_est.get('inspection_fee', 0)):,}", body_style),
                 Paragraph(f"₹{int(local_est.get('inspection_fee', 0)):,}", body_style),
             ],
@@ -450,7 +599,7 @@ class ReportGenerationService:
             ],
             [
                 Paragraph(
-                    "<b>Total Estimated Outlay (Inspection Only)</b>"
+                    "<b>Total Estimated Outlay (Intact Vehicle)</b>"
                     if is_undamaged
                     else "<b>Total Estimated Outlay</b>",
                     body_style,
@@ -460,8 +609,8 @@ class ReportGenerationService:
             ],
             [
                 Paragraph("Estimated Turnaround Duration", body_style),
-                Paragraph(f"{auth_est.get('turnaround_days', 1)} Working Days", body_style),
-                Paragraph(f"{local_est.get('turnaround_days', 1)} Working Days", body_style),
+                Paragraph(f"{auth_est.get('turnaround_days', 0 if is_undamaged else 1)} Working Days", body_style),
+                Paragraph(f"{local_est.get('turnaround_days', 0 if is_undamaged else 1)} Working Days", body_style),
             ],
         ]
 
@@ -480,34 +629,65 @@ class ReportGenerationService:
         elements.append(cost_table)
         elements.append(Spacer(1, 6))
 
-        # Savings / Fee Difference Callout
-        if is_undamaged:
-            savings_text = (
-                f"<b>Inspection Fee Difference:</b> No vehicle repair is indicated by the model. "
-                f"Selecting a verified multibrand workshop represents an inspection fee difference of "
-                f"<b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership assessment rates. "
-                f"Parts and labor repair costs are ₹0."
-            )
+        # Indian Motor Insurance Claim Guidance Callout
+        ins_guidance = estimates.get("insurance_guidance")
+        if not ins_guidance:
+            cat = str(data.get("detected_segment") or data.get("vehicle_category", "sedan")).lower()
+            auth_tot = int(auth_est.get("total_cost", 0))
+            loc_tot = int(local_est.get("total_cost", 0))
+            ins_guidance = cost_service._generate_insurance_guidance(severity, cat, auth_tot, loc_tot)
+
+        rec_type = ins_guidance.get("recommendation", "no_claim_needed")
+        rec_headline = ins_guidance.get("headline", "Insurance Claim Guidance")
+        rec_summary = ins_guidance.get("summary", "")
+        deductible = ins_guidance.get("compulsory_deductible_inr", 0 if is_undamaged else 1000)
+
+        if rec_type == "no_claim_needed":
+            rec_bg = colors.HexColor("#F0FDF4")
+            rec_border = colors.HexColor("#86EFAC")
+            rec_color = "#15803D"
+        elif rec_type == "pay_out_of_pocket":
+            rec_bg = colors.HexColor("#F0F9FF")
+            rec_border = colors.HexColor("#7DD3FC")
+            rec_color = "#0369A1"
+        elif rec_type == "claim_recommended":
+            rec_bg = colors.HexColor("#FFFBEB")
+            rec_border = colors.HexColor("#FDE68A")
+            rec_color = "#B45309"
         else:
-            savings_text = (
-                f"<b>Comparative Economics Summary:</b> Utilizing a verified multibrand workshop offers a potential "
-                f"savings of <b>₹{int(savings_amt):,} ({savings_pct:.1f}%)</b> relative to authorized dealership list rates "
-                f"for equivalent repair parameters."
-            )
-        savings_box = [[Paragraph(savings_text, body_style)]]
-        s_table = Table(savings_box, colWidths=[504])
-        s_table.setStyle(
+            rec_bg = colors.HexColor("#FEF2F2")
+            rec_border = colors.HexColor("#FECACA")
+            rec_color = "#B91C1C"
+
+        deductible_text = (
+            "<b>No Claim Bonus (NCB):</b> 100% Protected (No Claim Required)"
+            if is_undamaged
+            else f"<b>IRDAI Standard Compulsory Deductible:</b> ₹{deductible:,} ({'SUV / Luxury >1500cc' if deductible == 2000 else 'Hatchback / Sedan ≤1500cc'})"
+        )
+
+        ins_data = [
+            [
+                Paragraph(
+                    f"<b><font color='{rec_color}'>Indian Motor Insurance Claim Advisor: {rec_headline}</font></b><br/>"
+                    f"{rec_summary}<br/>"
+                    f"{deductible_text}",
+                    body_style,
+                )
+            ]
+        ]
+        ins_table = Table(ins_data, colWidths=[504])
+        ins_table.setStyle(
             TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ECFDF5")),
-                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#A7F3D0")),
+                ("BACKGROUND", (0, 0), (-1, -1), rec_bg),
+                ("BOX", (0, 0), (-1, -1), 0.75, rec_border),
                 ("TOPPADDING", (0, 0), (-1, -1), 5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                 ("LEFTPADDING", (0, 0), (-1, -1), 8),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 8),
             ])
         )
-        elements.append(s_table)
-        elements.append(Spacer(1, 10))
+        elements.append(ins_table)
+        elements.append(Spacer(1, 8))
 
         # 6. Official Academic Disclaimer
         disclaimer_text = (
